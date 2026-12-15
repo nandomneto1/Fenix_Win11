@@ -9,27 +9,31 @@ const actions = {
     ['Installed', 'skills list'], ['Install', 'skills install', 'Skill folder'],
     ['Show', 'skills show', 'Name'], ['Enable', 'skills enable', 'Name'],
     ['Disable', 'skills disable', 'Name'], ['Import', 'skills import', 'Catalog folder'],
-    ['Move to Trash', 'skills delete', 'Name']
+    ['Catalog','skills catalog','Folder'], ['Library','skills path'], ['Import Markdown','skills install-markdown','Markdown path','Name'], ['Move to Trash', 'skills delete', 'Name']
   ],
   plugins: [
     ['Installed', 'plugins list'], ['Add', 'plugins add', 'Name', '--url', 'HTTPS endpoint'],
     ['Show', 'plugins show', 'Name'], ['Enable', 'plugins enable', 'Name'],
-    ['Disable', 'plugins disable', 'Name'], ['Delete', 'plugins delete', 'Name']
+    ['Tools','mcp tools','Name'], ['Resources','mcp resources','Name'], ['Read resource','mcp read','Name','Advertised URI'], ['Disable', 'plugins disable', 'Name'], ['Delete', 'plugins delete', 'Name']
   ],
   tasks: [
     ['Sessions', 'list'], ['Create', 'new', 'Git root', '--file', 'Relative file', '--issue', 'Task', '--defer-plan'],
     ['Resume', 'resume', 'Session ID'], ['Plan', 'plan', 'Session ID'],
     ['Approve', 'approve', 'Session ID', 'Receipt'], ['Deny', 'deny', 'Session ID'],
     ['Undo', 'undo', 'Session ID', 'Receipt'], ['History', 'history', 'Session ID'],
-    ['Permissions', 'permissions list'], ['Activity', 'automation history']
+    ['Evidence','evidence','Git root','--query','Search text'], ['Trace','trace','Session ID'],
+    ['Test','test','Session ID','Test file','--allow-test'], ['Check','check','Session ID','Test file','--allow-test'],
+    ['Cite','cite','Session ID','--query','Search text'], ['Verify citations','citations','Session ID','--verify'],
+    ['Open in IA Brain','open','Session ID'], ['Schedule review','automation add','Session ID','--at','ISO time with offset'],
+    ['Redirect','redirect','Session ID','Instruction'], ['Recover','recover','Session ID'], ['Permissions', 'permissions list'], ['Policy','permissions','Decision (allow, ask, deny or revoke)','Action','--repo','Git root'], ['Permission log','permissions list --log'], ['Activity', 'automation history']
   ],
   schedule: [
     ['Scheduled reviews', 'automation list'],
     ['Repeat', 'automation add', 'Session ID', '--every', 'Interval (e.g. 2h)'],
     ['One time', 'automation add', 'Session ID', '--at', 'ISO time with offset'],
     ['Daily', 'automation add', 'Session ID', '--daily', 'HH:MM', '--tz', 'IANA time zone'],
-    ['Cancel', 'automation cancel', 'Job ID'], ['History', 'automation history'],
-    ['Worker status', 'automation status'], ['Start worker', 'automation start'], ['Stop worker', 'automation stop']
+    ['Reactivate','automation reactivate','Job ID'], ['Cancel', 'automation cancel', 'Job ID'], ['History', 'automation history'],
+    ['Run due','automation run-due'], ['Incidents','automation incidents'], ['Worker status', 'automation status'], ['Start worker', 'automation start'], ['Stop worker', 'automation stop']
   ],
   commands: [
     ['Help', '--help'], ['Diagnostics', 'doctor'], ['Projects', 'projects'],
@@ -77,7 +81,7 @@ function toolsPage(key, title) {
     }
     panel.replaceChildren(controls, configure, form, output)
     updateLine()
-    if (!values.length && !['automation start', 'automation stop'].includes(command)) execute()
+    if (!values.length && !['automation start', 'automation stop', 'automation run-due'].includes(command)) execute()
     else output.textContent = 'Review the command, then choose Run.'
   }
   for (const action of actions[key]) controls.append(button(action[0], () => select(action), 'new'))
@@ -99,12 +103,19 @@ async function recordsPage(key, title) {
     }, 'option'))
     if (record.sha256) panel.append(button('Restore local copy', async () => {
       try {
-        const bytes = Uint8Array.fromBase64(await call('restore', { id: record.sha256 }))
-        download(new Blob([bytes]), record.name)
+        await restoreAttachment(record)
       } catch (error) { panel.append(item('p', error.message)) }
     }, 'new'))
     if (record.code) {
       const editor = document.createElement('textarea')
+      panel.append(button('Import full reply as project', async () => {
+        try {
+          const result = await call('show', { id: record.id, turn: record.turn + 1 })
+          const reply = result.turns.at(-1)
+          if (reply?.id !== record.turn) throw Error('The saved turn is unavailable.')
+          projectDialog('reply', { chat: record.id, turn: record.turn, title: record.title, answer: reply.answer })
+        } catch (error) { panel.append(item('p', error.message)) }
+      }, 'new'))
       editor.value = record.code
       editor.spellcheck = false
       panel.append(editor, button('Save a copy', () => {
@@ -112,7 +123,7 @@ async function recordsPage(key, title) {
       }, 'new'))
     }
   }
-  if (key === 'code') panel.append(button('Open a source file in IA Brain', () => call('brain').catch(report), 'new'))
+
 }
 
 function botPage() {
@@ -159,10 +170,13 @@ function botPage() {
 function openApp([key, title]) {
   $('apps').open = false
   if ($('modal').open) $('modal').close()
+  if (key === 'commands' || key === 'terminal' || key === 'shell')
+    return openTerminal({ commands: 'commands', terminal: 'issuework', shell: 'powershell' }[key]).catch(report)
+  if (key === 'code') return openEditor().catch(report)
   if (key === 'agents') return agentPage()
-  if (key === 'chat') return $('message').focus()
+  if (key === 'chat') return closeEditor()
   if (actions[key]) return toolsPage(key, title)
-  if (key === 'files' || key === 'code') return recordsPage(key, title).catch(report)
+  if (key === 'files') return recordsPage(key, title).catch(report)
   if (key === 'bot') return botPage()
   return call(key).catch(report)
 }
@@ -173,11 +187,12 @@ apps.forEach((app, index) => {
   $('app-list').append(control)
 })
 document.addEventListener('keydown', event => {
-  if (!event.ctrlKey || event.shiftKey || event.altKey) return
+  if (!event.ctrlKey || event.shiftKey || event.altKey || $('modal').open) return
   const key = event.key.toLowerCase()
   if (!/^[1-9j]$/.test(key)) return
   event.preventDefault()
-  openApp(apps[key === 'j' ? 10 : Number(key) - 1])
+  if (key === 'j') return $('terminal').click()
+  openApp(apps[Number(key) - 1])
 })
 document.addEventListener('click', event => {
   if (!$('apps').contains(event.target)) $('apps').open = false
@@ -187,7 +202,8 @@ function reviewRequest(review) {
   return new Promise(resolve => {
     const controls = item('div', '', 'tool')
     const summary = { provider: review.chat.provider, model: review.chat.model,
-      access: review.access, attachments: review.attachments, messages: review.messages }
+      access: review.access, attachments: review.attachments, droppedAttachments: review.droppedAttachments,
+      omittedTurns: review.omittedTurns, messages: review.messages }
     let approved = false
     controls.append(item('pre', JSON.stringify(summary, null, 2)), button('Confirm and send', () => {
       approved = true
@@ -202,22 +218,65 @@ $('access').onclick = () => {
   if (busy) return
   const panel = item('form', '', 'dialog-fields')
   const access = document.createElement('select')
-  for (const [mode, title] of [['none','Chat only'], ['custom','Read only'], ['ask','Ask before actions'], ['auto','Allow edits'], ['full','Full access']])
+  for (const [mode, title] of [['none','Chat only'], ['custom','Custom permissions'], ['ask','Ask before actions'], ['auto','Allow edits'], ['full','Full access']])
     access.append(new Option(title, mode))
   access.value = delivery.access || 'none'
   const dir = field('Workspace folder for tool access', delivery.workspace || '')
-  const attachment = field('Attachment path (optional)', delivery.attach?.[0] || '')
+  const attachment = item('label','Attachment paths · one per line, up to 8')
+  const paths = document.createElement('textarea')
+  paths.rows = 3
+  paths.value = (delivery.attach || []).join('\n')
+  attachment.append(paths)
+  const custom = item('div','','dialog-fields')
+  const rules = storage.read('permission-rules',{})
+  const flags = {}
+  for (const key of ['commands','edits','network']) {
+    const choice = field('Allow requests for ' + key, '', 'checkbox')
+    flags[key] = choice.input
+    choice.input.checked = (delivery[key] || rules[key]) === 'ask'
+    custom.append(choice.wrapper)
+  }
+  custom.prepend(item('p','Unchecked actions stay blocked. Allowing shell commands requires allowing edits and network requests.'))
+  access.onchange = () => { custom.hidden = access.value !== 'custom' }
+  access.onchange()
+  const review = field('Always preview outgoing context', '', 'checkbox')
+  review.input.checked = storage.read('review',false)
+  const browse = button('Select files',async () => {
+    try {
+      const selected = await call('picker')
+      const all = new Set([...paths.value.split(/\r?\n/).filter(Boolean), ...selected])
+      if (all.size > 8) return alert('Choose up to eight attachments.')
+      paths.value = [...all].join('\n')
+    } catch (error) { alert(error.message) }
+  },'new')
+  const workspace = button('Select workspace', async () => {
+    try {
+      const [folder] = await call('picker',{options:{folder:true}})
+      if (folder) dir.input.value = folder
+    } catch (error) { alert(error.message) }
+  },'new')
   const keep = field('Keep a local copy', '', 'checkbox')
+  const turns = field('Keep only these earlier turn IDs (optional, comma separated)', delivery.include?.join(', ') || '')
   const exclude = field('Exclude previous messages', '', 'checkbox')
   keep.input.checked = !!delivery.keepAttachments
   exclude.input.checked = !!delivery.noHistory
-  panel.append(access, dir.wrapper, attachment.wrapper, keep.wrapper, exclude.wrapper,
+  panel.append(access, dir.wrapper, workspace, custom, attachment, browse, review.wrapper, keep.wrapper, exclude.wrapper, turns.wrapper, item('p','History exclusions persist after the request is saved. Start a branch to keep the original context.'),
     item('p', 'Access applies to the next request. Full access allows commands and changes without individual approvals.'),
     item('button', 'Apply to next message', 'new'))
   panel.onsubmit = event => {
     event.preventDefault()
-    delivery = { access: access.value, workspace: access.value === 'none' ? undefined : dir.input.value.trim(),
-      attach: attachment.input.value ? [attachment.input.value.trim()] : undefined,
+    const files = paths.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+    if (files.length > 8) return alert('Choose up to eight attachments.')
+    const selected = {}
+    if (access.value === 'custom') {
+      for (const [key,flag] of Object.entries(flags)) selected[key] = flag.checked ? 'ask' : 'deny'
+      if (flags.commands.checked && !(flags.edits.checked && flags.network.checked)) return alert('Commands can edit files and access the network. Enable all three or block commands.')
+      storage.write('permission-rules',selected)
+    }
+    storage.write('review',review.input.checked)
+    delivery = { ...selected, access: access.value, workspace: access.value === 'none' ? undefined : dir.input.value.trim(),
+      attach: files.length ? files : undefined,
+      include: turns.input.value.trim() ? turns.input.value.split(',').map(x=>Number(x.trim())) : undefined,
       keepAttachments: keep.input.checked, noHistory: exclude.input.checked }
     $('access').textContent = access.selectedOptions[0].text + (delivery.attach ? ' + file' : '')
     $('modal').close()
@@ -258,6 +317,14 @@ function reminderPage() {
   title.input.required = when.input.required = true
   const rows = item('div', '')
   let editing
+  let removed
+  const undo = button('Undo removal',() => {
+    if (!removed) return
+    save([...storage.read('reminders',[]),removed])
+    removed = undefined
+    undo.hidden = true
+  },'new')
+  undo.hidden = true
   function save(list) {
     storage.write('reminders', list)
     renderRows()
@@ -275,7 +342,21 @@ function reminderPage() {
           const date = new Date(entry.time)
           when.input.value = new Date(entry.time - date.getTimezoneOffset()*60000).toISOString().slice(0,16)
         }, 'new'),
-        button('Delete', () => save(storage.read('reminders', []).filter(r => r.id !== entry.id)), 'new'))
+        button('Draft in chat',async () => {
+          if (busy) return
+          $('modal').close()
+          if (entry.chat && chats.some(c=>c.id === entry.chat)) await reopen(entry.chat)
+          else closeEditor()
+          const input = $('message')
+          input.value += (input.value ? '\n' : '') + entry.title
+          persistDraft()
+          input.focus()
+        },'new'),
+        button('Delete', () => {
+          removed = entry
+          undo.hidden = false
+          save(storage.read('reminders', []).filter(r => r.id !== entry.id))
+        }, 'new'))
       rows.append(row)
     }
   }
@@ -284,11 +365,11 @@ function reminderPage() {
     event.preventDefault()
     if (!title.input.value.trim()) return
     save([...storage.read('reminders', []).filter(r => r.id !== editing),
-      { id: editing || crypto.randomUUID(), time: new Date(when.input.value).getTime(), title: title.input.value.trim() }])
+      { id: editing || crypto.randomUUID(), chat: editing ? storage.read('reminders',[]).find(r=>r.id===editing)?.chat : active?.id, time: new Date(when.input.value).getTime(), title: title.input.value.trim() }])
     editing = undefined
     form.reset()
   }
-  panel.append(item('p', 'Reminders appear while FenixCLI is open. Overdue items appear on the next launch.'), form, rows)
+  panel.append(item('p', 'Reminders appear while FenixCLI is open. Overdue items appear on the next launch.'), form, undo, rows)
   renderRows()
   dialog('Reminders', panel)
 }

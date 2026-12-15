@@ -56,7 +56,7 @@ branch. /review toggles previews for every
 request, /draft retries an unsent draft, /retry retries a saved request and
 /back closes the chat. Use /models, /connect PROVIDER and /model PROVIDER
 MODEL [LEVEL]. Gemini defaults to medium. Other providers use their defaults.
-Active Skills apply to local chat only. Use nmn-ai models for installed models.
+Active Skills apply to local chat only. Check your local server for installed models.
 The offline demo works without a model.`
 
 function configureProvider(provider, model, effort = 'default') {
@@ -67,7 +67,7 @@ function configureProvider(provider, model, effort = 'default') {
     return { provider, model: null, effort }
   }
   if (!/^[a-z0-9][a-z0-9_.:/-]{0,126}$/i.test(model ?? '') || model.includes('://'))
-    throw Error('Supply the local model with --model. See nmn-ai models.')
+    throw Error('Supply the local model with --model. Check the local model server.')
   if (provider === 'ollama' && /cloud/i.test(model)) throw Error('Choose a local Ollama model.')
   return { provider, model, effort }
 }
@@ -201,8 +201,15 @@ async function exchange(id, input, notify, expected = {}) {
     clearInterval(timer)
   }
   const revision = state.complete(reservation, answer)
-  // GTK routes its own receipt. Terminal conversations use the same local importer.
+  // Store complete source files locally, without running generated code.
   const importer = process.env.FENIX_CODE_IMPORTER
+  if (chat.provider !== 'demo' && !importer && process.env.FENIX_CODE_AUTO !== '0') {
+    try {
+      const { routeReply } = await import('./projects-win.mjs')
+      const projectId = await routeReply(chat.id, turnId, reservation.originalPrompt, answer)
+      if (projectId) opts.onEvent?.({ type:'project', projectId })
+    } catch { notify?.('Code could not import this reply. The chat is saved.') }
+  }
   if (chat.provider !== 'demo' && !process.env.FENIX_GTK_DELIVERY && importer && existsSync(importer)) {
     const saved = spawnSync('python', ['-IB', importer], {
       input: JSON.stringify({ chat: chat.id, prompt: reservation.originalPrompt, answer }),
@@ -238,7 +245,7 @@ export const chatWorkspace = {
 
 export const modelUsage = 'Use /model PROVIDER MODEL [LEVEL] or /model demo. See /models.'
 export function modelGuide() {
-  const lines = [modelUsage, 'Local · llamacpp or ollama · see nmn-ai models']
+  const lines = [modelUsage, 'Local · llamacpp or ollama']
   for (const service of catalog()) {
     lines.push(service.label + ' · /connect ' + service.id)
     for (const model of service.models)

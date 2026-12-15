@@ -11,3 +11,7 @@ target_compile_definitions(FenixCLI PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN
 target_compile_options(FenixCLI PRIVATE /utf-8 /W4 /permissive-)
 target_include_directories(FenixCLI PRIVATE "${WEBVIEW2}")
 target_link_libraries(FenixCLI PRIVATE "${WEBVIEW2}/WebView2LoaderStatic.lib" ole32 oleaut32 user32 shell32 shlwapi version advapi32 dwmapi)
+
+add_executable(FenixConsole console.cpp)
+target_compile_features(FenixConsole PRIVATE cxx_std_20)
+target_compile_options(FenixConsole PRIVATE /utf-8 /W4 /permissive-)

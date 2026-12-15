@@ -3,11 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>FenixCLI</title>
   <link rel="icon" href="phoenix.svg">
   <link rel="stylesheet" href="workspace.css">
   <script src="workspace.js" defer></script>
+  <link rel="stylesheet" href="vendor/xterm/css/xterm.css">
+  <link rel="stylesheet" href="workbench.css">
+  <script src="vendor/xterm/lib/xterm.js" defer></script>
+  <script src="vendor/fit/lib/addon-fit.js" defer></script>
+  <script src="terminal.js" defer></script>
+  <script src="editor.js" defer></script>
+  <script src="inspector.js" defer></script>
   <script src="apps.js" defer></script>
 </head>
 <body>
@@ -34,6 +41,24 @@
       <div class="rail-footer">◫ &nbsp; Windows</div>
     </aside>
 
+    <section id="editor" hidden aria-label="Code">
+      <div class="code-bar">
+        <strong>Code</strong><button id="create-project">New project</button><button id="import-code">From chat</button>
+        <button id="external-code">Open in VS Code</button><button id="project-shell">Terminal</button><button id="back-chat">Chat</button>
+      </div>
+      <div class="code-bar" id="file-tools">
+        <select id="projects-code" aria-label="Project"></select><select id="source-name" aria-label="Source file"></select>
+        <button id="new-source">Add file</button><button id="reload-code">Reload</button><button id="save-code">Save</button>
+      </div>
+      <div id="code-body">
+        <div id="empty-code"><h2>From chat to your first build</h2><p>Open code from a reply or start a project here.</p>
+          <button id="start-board" class="new">Start a PlatformIO project</button>
+          <p>ESP32 · Raspberry Pi Pico · Pico 2 · Arduino Uno</p></div>
+        <div id="source-grid" hidden><pre id="numbers"></pre><textarea id="source-code" spellcheck="false" wrap="off" aria-label="Source code"></textarea></div>
+      </div>
+      <div class="code-bar"><span id="code-info"></span><button id="board-switch">Change board</button><button id="build-code">Build</button><button id="test-code">Compile tests</button></div>
+      <pre id="code-output" hidden></pre>
+    </section>
     <main>
       <div id="conversation" class="conversation">
         <section id="welcome" class="welcome" aria-label="Start a conversation">
@@ -41,6 +66,7 @@
           <h1>What will we create in <button type="button" class="link" id="welcome-project">Workspace</button>?</h1>
         </section>
         <div id="transcript" class="transcript" hidden></div>
+        <div id="stream" class="bubble" hidden></div>
       </div>
 
       <div class="composer-area">
@@ -58,8 +84,22 @@
         </form>
       </div>
     </main>
+    <aside id="inspector" hidden aria-label="Conversation details"></aside>
   </div>
 
+  <section id="dock" hidden aria-label="Integrated terminal">
+    <div class="dock-bar">
+      <select id="shell-type" aria-label="Session"><option value="commands">Commands</option><option value="powershell">PowerShell</option><option value="cmd">Command Prompt</option><option value="issuework">Issuework</option><option value="account" hidden>Account sign-in</option></select>
+      <input id="terminal-folder" aria-label="Working directory" placeholder="Working directory">
+      <button id="toolbox">Issuework tools</button><button id="restart">Restart</button><button id="stop-shell">Stop</button>
+      <button id="grow">Resize</button><button id="fold">Collapse</button>
+    </div>
+    <div id="command-panel">
+      <form id="command-form"><input id="command-text" maxlength="8192" placeholder="Run a local PowerShell command" required><button class="new" id="command-run">Run</button></form>
+      <label><input id="private-command" type="checkbox" checked> Keep this command out of saved history</label>
+      <div id="command-log"></div>
+    </div>
+  </section>
   <dialog id="modal">
     <form method="dialog" class="dialog-close"><button type="submit" class="icon" aria-label="Close dialog">×</button></form>
     <h2 id="modal-title"></h2>

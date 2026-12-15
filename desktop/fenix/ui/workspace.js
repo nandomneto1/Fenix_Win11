@@ -11,9 +11,17 @@ const assignment = storage.read('assignment', {})
 const pinned = new Set(storage.read('pinned', []))
 const collapsed = new Set(storage.read('collapsed', []))
 const expanded = new Set()
-const drafts = new Map()
+const drafts = new Map(storage.read('drafts',[]))
+function persistDraft() {
+  const value = $('message').value
+  if (value) drafts.set(draftKey(),value)
+  else drafts.delete(draftKey())
+  storage.write('drafts',[...drafts].filter(([,v])=>v))
+}
+$('message').addEventListener('input',persistDraft)
 const requests = new Map()
 let requestId = 0
+let liveRequest = null
 let project = projects[0]
 let selection = { provider: 'demo', model: '' }
 let active = null
@@ -25,12 +33,29 @@ call('providers').then(result => { catalog = result }).catch(error => status(err
 
 document.documentElement.dataset.theme = storage.read('theme', 'dark')
 chrome.webview.addEventListener('message', ({ data }) => {
+  if (data.commandOutput || data.terminal) return
   if (data.ticket) {
     const allow = window.confirm('Allow this action once?\n' + JSON.stringify(data.action, null, 2))
     chrome.webview.postMessage({ ticket: data.ticket, allow })
     return
   }
-  if (data.progress) return status(data.progress)
+  if (data.live) {
+    const event = data.live
+    if (event.type === 'project') {
+      storage.write('lastCode',event.projectId)
+      if (!dirty()) library = undefined
+      return
+    }
+    if (data.request !== liveRequest) return
+    if (event.type === 'text') {
+      $('stream').hidden = false
+      $('welcome').hidden = true
+      $('stream').append(document.createTextNode(event.text))
+      $('conversation').scrollTop = $('conversation').scrollHeight
+    } else if (event.type === 'usage') status('Context · ' + (event.used ?? '—') + ' / ' + (event.limit ?? '—'))
+    else status(event.type === 'tool' ? event.name + ' · ' + event.status : event.text)
+    return
+  }
   const request = requests.get(data.request)
   if (!request) return
   requests.delete(data.request)
@@ -42,6 +67,7 @@ function call(command, fields = {}) {
   return new Promise((resolve, reject) => {
     const request = ++requestId
     requests.set(request, { resolve, reject })
+    if (command === 'send' && busy) liveRequest = request
     try { chrome.webview.postMessage({ request, command, ...fields }) }
     catch (error) { requests.delete(request); reject(error) }
   })
@@ -150,7 +176,7 @@ function renderLibrary() {
   add.setAttribute('aria-label', 'Add or choose project')
   heading.append(add)
   target.append(heading)
-  for (const name of projects) {
+  for (const name of [...projects].sort((a,b)=>Number(pinned.has('group:'+b))-Number(pinned.has('group:'+a)))) {
     const children = matches.filter(chat => groupOf(chat) === name)
     if (query && !children.length && !name.toLocaleLowerCase().includes(query)) continue
     const closed = collapsed.has(name) && !query
@@ -162,7 +188,33 @@ function renderLibrary() {
       renderLibrary()
     })
     toggle.setAttribute('aria-expanded', String(!closed))
-    group.append(toggle)
+    const marker = 'group:' + name
+    const menu = button('···', () => {
+      const pin = button(pinned.has(marker) ? 'Unpin project' : 'Pin project', () => {
+        if (pinned.has(marker)) pinned.delete(marker)
+        else pinned.add(marker)
+        storage.write('pinned',[...pinned])
+        $('modal').close()
+        renderLibrary()
+      },'option')
+      const remove = button('Remove project grouping', () => {
+        if (!confirm('Move these chats to the default workspace? The conversations and source files will be kept.')) return
+        projects.splice(projects.indexOf(name),1)
+        for (const key of Object.keys(assignment)) if (assignment[key] === name) delete assignment[key]
+        pinned.delete(marker)
+        collapsed.delete(name)
+        storage.write('projects',projects)
+        storage.write('pinned',[...pinned])
+        storage.write('collapsed',[...collapsed])
+        storage.write('assignment',assignment)
+        if (project === name) project = projects[0]
+        $('modal').close()
+        render()
+      },'option')
+      dialog(name,pin,...(name === projects[0] ? [] : [remove]))
+    },'action')
+    menu.title = 'Project actions'
+    group.append(toggle,menu)
     target.append(group)
     if (closed) continue
     const shown = query || expanded.has(name) ? children : children.slice(0, 5)
@@ -174,6 +226,8 @@ function renderLibrary() {
 }
 
 function render() {
+  if (!$('dock').hidden && $('shell-type').value === 'commands') showCommands().catch(report)
+  if (!$('inspector').hidden) drawInspector().catch(report)
   $('caption').textContent = active?.title || 'New chat'
   $('welcome-project').textContent = project
   $('context-project').textContent = '▱   ' + project + '   ···'
@@ -199,16 +253,30 @@ function showConversation(result) {
     } catch (error) { report(error) }
     finally { busy = false }
   }, 'more'))
-  for (const { id, prompt, answer } of result.turns) {
+  for (const { id, prompt, answer, attempts } of result.turns) {
     const you = item('div', '', 'bubble you')
-    you.append(item('strong', 'You', 'speaker'), document.createTextNode(prompt))
+    you.append(item('strong', 'You · Turn ' + id, 'speaker'), document.createTextNode(prompt))
     const reply = item('div', '', 'bubble')
     reply.append(item('strong', 'FenixCLI', 'speaker'), document.createTextNode(answer || 'No reply was recorded for this turn.'))
+    you.append(button('Copy', () => copyPlain(prompt), 'more'))
+    if (answer) reply.append(button('Copy', () => copyPlain(answer), 'more'))
+    if (attempts?.length) reply.append(button('Activity and usage', () => {
+      const panel = item('div','','tool')
+      for (const attempt of attempts)
+        panel.append(item('strong', attempt.provider + ' · ' + attempt.status), item('pre', JSON.stringify(attempt, null, 2)))
+      dialog('Activity and usage',panel)
+    }, 'more'))
+    if (!answer && attempts?.at(-1)?.attachments?.length) reply.append(button('Retry without attachments', () => {
+      if (busy || $('message').value) return status('Save or clear the current draft before retrying.')
+      delivery = { retry:true, withoutAttachments:true }
+      $('composer').requestSubmit()
+    }, 'more'))
     if (!answer && id === result.turns.at(-1).id) reply.append(button('Retry', () => {
       if (busy || $('message').value) return status('Save or clear the current draft before retrying.')
       delivery.retry = true
       $('composer').requestSubmit()
     }, 'more'))
+    if (answer && /(?:\x60{3}|~~~)/.test(answer)) reply.append(button('Open in Code', () => openEditor({ answer, chat: active.id, turn: id, title: active.title }).catch(report), 'more'))
     if (answer) reply.append(button('Branch from this turn', async () => {
       if (busy) return
       try {
@@ -228,6 +296,7 @@ function showConversation(result) {
 }
 
 async function reopen(id) {
+  closeEditor()
   if (busy) return
   busy = true
   try {
@@ -242,6 +311,7 @@ async function reopen(id) {
 }
 
 function newChat() {
+  closeEditor()
   if (busy) return
   drafts.set(draftKey(), $('message').value)
   active = null
@@ -277,6 +347,16 @@ function chooseModel() {
   const levelLabel = item('label', 'Reasoning effort')
   remoteLabel.append(remoteModel)
   levelLabel.append(effort)
+  const account = item('div','','tools')
+  const info = item('p','')
+  account.append(button('Check status',async () => {
+    info.textContent = 'Checking…'
+    try { info.textContent = await call('tool',{text:'chat status ' + provider.value}) }
+    catch (error) { info.textContent = error.message }
+  },'new'),button('Connect',() => {
+    $('modal').close()
+    openTerminal('account',undefined,true,provider.value).catch(report)
+  },'new'),info)
   const levels = () => {
     const service = catalog.find(entry => entry.id === provider.value)
     const choice = service?.models.find(entry => entry.id === remoteModel.value)
@@ -286,7 +366,8 @@ function chooseModel() {
   remoteModel.onchange = levels
   const update = () => {
     const service = catalog.find(entry => entry.id === provider.value)
-    remoteLabel.hidden = levelLabel.hidden = !service
+    info.textContent = ''
+    account.hidden = remoteLabel.hidden = levelLabel.hidden = !service
     remoteModel.replaceChildren(...(service?.models || []).map(entry => new Option(entry.label || entry.id, entry.id)))
     if (service?.models.some(entry => entry.id === selection.model)) remoteModel.value = selection.model
     levels()
@@ -296,14 +377,14 @@ function chooseModel() {
   provider.addEventListener('change', update)
   update()
   const form = item('form', '', 'dialog-fields')
-  form.append(selectionLabel, modelLabel, remoteLabel, levelLabel, item('button', 'Use provider', 'new'))
+  form.append(selectionLabel, modelLabel, remoteLabel, levelLabel, account, item('button', 'Use provider', 'new'))
   form.addEventListener('submit', event => {
     event.preventDefault()
     selection = { provider: provider.value, model: provider.value === 'demo' ? '' : remoteModel.value || model.value.trim(), effort: effort.value || 'default' }
     $('modal').close()
     render()
   })
-  dialog('Choose a provider', form, item('p', 'Sign in from Terminal with /connect and the provider ID. Account requests require review before sending.'))
+  dialog('Choose a provider', form, item('p', 'Connect opens the official sign-in client in the integrated terminal. Account requests require review before sending.'))
 }
 
 $('composer').addEventListener('submit', async event => {
@@ -316,7 +397,7 @@ $('composer').addEventListener('submit', async event => {
   $('message').readOnly = true
   status(selection.provider === 'demo' ? 'Saving message…' : 'Waiting for the model…')
   try {
-    const request = { id: active?.id, text, ...selection, options: delivery }
+    const request = { id: active?.id, text, ...selection, options: { ...delivery, review: storage.read("review",false) } }
     let response = await call('send', request)
     if (response.review) {
       const review = response.review
@@ -327,6 +408,7 @@ $('composer').addEventListener('submit', async event => {
         drafts.delete(previous)
         chats = await call('list')
         showConversation(response)
+        persistDraft()
         status('Draft kept. Nothing sent.')
         return
       }
@@ -341,12 +423,17 @@ $('composer').addEventListener('submit', async event => {
       $('message').value = ''
     }
     showConversation(response)
+    persistDraft()
     status(response.error || '')
     chats = await call('list')
     renderLibrary()
   } catch (error) {
     report(error)
   } finally {
+    liveRequest = null
+    $('stream').replaceChildren()
+    $('stream').hidden = true
+    $('welcome').hidden = !$('transcript').hidden
     delete delivery.retry
     busy = false
     $('send').disabled = false
@@ -371,12 +458,9 @@ $('theme').addEventListener('click', () => {
   document.documentElement.dataset.theme = theme
   storage.write('theme', theme)
 })
-$('details').addEventListener('click', () => dialog('Conversation details',
-  item('p', active?.title || 'New chat'),
-  item('p', 'Project: ' + project),
-  item('p', 'Provider: ' + titleOf(selection.provider))))
+$('details').addEventListener('click', () => toggleInspector())
 $('model').addEventListener('click', chooseModel)
-$('terminal').addEventListener('click', () => call('terminal').catch(report))
+
 $('apps').addEventListener('click', event => {
   const app = event.target.dataset.app
   if (!app) return
@@ -394,12 +478,14 @@ $('file').addEventListener('change', async () => {
     const addition = '\n\nAttachment: ' + file.name + '\n' + await file.text()
     if (field.value.length + addition.length > field.maxLength) return status('The message and attachment exceed 20,000 characters.')
     field.value += addition
+    persistDraft()
     field.focus()
     status('')
   } catch (error) { report(error) }
 })
 document.addEventListener('keydown', event => {
   if (!event.ctrlKey || event.altKey || event.shiftKey) return
+  if ($('modal').open || event.target.closest('.terminal-screen')) return
   const controls = { b: 'toggle-rail', i: 'details', n: 'new' }
   const action = controls[event.key.toLowerCase()]
   if (!action) return
@@ -407,5 +493,6 @@ document.addEventListener('keydown', event => {
   $(action).click()
 })
 
+$('message').value = drafts.get(draftKey()) || ''
 render()
 call('list').then(result => { chats = result; renderLibrary() }).catch(report)

@@ -25,6 +25,7 @@
     "fenix-win11.cmd",
     "ia-brain.cmd",
     "desktop/fenix/FenixCLI.exe",
+    "desktop/fenix/FenixConsole.exe",
     "desktop/fenix/ui",
     "desktop/ia-brain/*.exe",
     "desktop/ia-brain/ui",

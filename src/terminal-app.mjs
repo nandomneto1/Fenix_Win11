@@ -1,3 +1,4 @@
+import { desktopVault } from './desktop.mjs'
 import { createInterface } from 'node:readline'
 import { accountCommand, attemptLabel, branchOrigin, interactiveSender, chatWorkspace, cloudNotice, modelGuide, modelUsage, providerLabel, replyLabel } from './chat-cli.mjs'
 import { commandWords, canonical } from './command-words.mjs'
@@ -52,7 +53,8 @@ function showConversation(view, conversation, all = false) {
 
 export async function terminalApp(runCommand) {
   const view = terminalView()
-  const root = vaultRoot()
+  const root = vaultRoot(desktopVault())
+  process.env.FENIX_VAULT ||= root
   const isTTY = Boolean(process.stdin.isTTY && process.stdout.isTTY)
   const terminal = createInterface({
     input: process.stdin,

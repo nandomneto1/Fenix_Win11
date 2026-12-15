@@ -9,27 +9,33 @@ import { stateDir } from './store.mjs'
 import { commandWords } from './command-words.mjs'
 
 const cli = fileURLToPath(new URL('../bin/issuework.mjs', import.meta.url))
-function execute(file, args, options) {
+function execute(file, args, options, stdin) {
   const operation = promisify(execFile)(file, args, options)
-  operation.child.stdin.end()
+  operation.child.stdin.on('error', () => {})
+  operation.child.stdin.end(stdin)
   return operation
 }
 const tools = new Set(['skills','plugins','list','new','inspect','resume','plan','redirect',
   'approve','deny','check','test','revision-demo','revise','undo','recover','trace','history',
-  'permissions','automation','projects','vault','cite','citations','review','sources','mcp',
+  'permissions','automation','projects','open','vault','cite','citations','review','sources','mcp',
   'lessons','evidence','github','doctor','chat','--help','--version'])
 
 export async function runTool(input, vault) {
   const args = commandWords(input)
   if (args[0] === 'issuework') args.shift()
+  let stdin
+  if (args[0] === 'redirect' && args.length === 3 && !args[2].startsWith('--')) {
+    stdin = args.pop()
+    args.push('--issue-stdin')
+  }
   if (!tools.has(args[0])) throw Error('Choose an Issuework command. Use --help for the list.')
   if (args[0] === 'chat' && !['list','show','providers','status','--help'].includes(args[1]))
     throw Error('Use the chat controls or the interactive terminal for this action.')
   if (args[0] === 'automation' && args[1] === 'worker') throw Error('Use automation start or the interactive terminal.')
   try {
     const { stdout, stderr } = await execute(process.execPath, [cli, ...args], {
-      env: { ...process.env, FENIX_VAULT: vault }, windowsHide: true, timeout: 180000, maxBuffer: 4 * 1024 * 1024
-    })
+      env: { ...process.env, ...(['vault','cite','doctor'].includes(args[0]) ? { FENIX_VAULT: typeof vault === 'function' ? vault() : vault } : {}) }, windowsHide: true, timeout: 180000, maxBuffer: 4 * 1024 * 1024
+    }, stdin)
     return stdout || stderr || 'Done.'
   } catch (error) {
     throw Error(error.stderr || error.stdout || 'The command failed or timed out.')
@@ -50,11 +56,11 @@ export function records(kind) {
         ORDER BY a.created DESC LIMIT 500
       `).all()
     }
-    const rows = db.prepare("SELECT c.id,c.title,t.answer FROM turns t JOIN chats c ON t.chat_id=c.id WHERE instr(t.answer, '~~~') OR instr(t.answer, char(96,96,96)) ORDER BY t.id DESC LIMIT 100").all()
+    const rows = db.prepare("SELECT c.id,c.title,t.id AS turn,t.answer FROM turns t JOIN chats c ON t.chat_id=c.id WHERE instr(t.answer, '~~~') OR instr(t.answer, char(96,96,96)) ORDER BY t.id DESC LIMIT 100").all()
     const snippets = []
     for (const row of rows) {
       for (const match of row.answer.matchAll(/(\x60{3}|~~~)([^\n]*)\n([\s\S]*?)\n\1/g))
-        snippets.push({ id: row.id, title: row.title, language: match[2], code: match[3] })
+        snippets.push({ id: row.id, turn: row.turn, title: row.title, language: match[2], code: match[3] })
     }
     return snippets
   } finally { db.close() }
@@ -99,7 +105,8 @@ export function retainedFile(hash) {
 export async function buildProject(folder, tests) {
   if (!path.isAbsolute(folder) || !existsSync(path.join(folder, 'platformio.ini')))
     throw Error('Choose an absolute project folder containing platformio.ini.')
-  const executable = (process.env.PATH || '').split(path.delimiter)
+  const executable = [...(process.env.PATH || '').split(path.delimiter),
+    path.join(process.env.USERPROFILE || '', '.platformio','penv','Scripts')]
     .filter(dir => path.isAbsolute(dir)).map(dir => path.join(dir, 'pio.exe')).find(file => existsSync(file))
   if (!executable) throw Error('Install PlatformIO Core and add pio.exe to PATH.')
   try {
@@ -158,4 +165,22 @@ export async function collectBot(id, pasted) {
   const saved = receipts("UPDATE receipts SET status='answered', answer=? WHERE request_id=? AND status!='answered' RETURNING answer", reply.answer, id)
   if (!saved.length) throw Error('This request already has an answer.')
   return saved[0].answer
+}
+
+// The picker runs a constant script. No user-supplied path is interpolated.
+export async function choosePaths(folder) {
+  const script = [
+    '$ErrorActionPreference="Stop"',
+    '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)',
+    'Add-Type -AssemblyName System.Windows.Forms',
+    folder ? '$d=New-Object Windows.Forms.FolderBrowserDialog' :
+      '$d=New-Object Windows.Forms.OpenFileDialog; $d.Multiselect=$true',
+    'try { if ($d.ShowDialog() -eq "OK") {',
+    folder ? 'ConvertTo-Json -Compress -InputObject @($d.SelectedPath)' :
+      'ConvertTo-Json -Compress -InputObject @($d.FileNames)',
+    '} } finally { $d.Dispose() }'
+  ].join('\n')
+  const exe = path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe')
+  const {stdout} = await execute(exe, ['-NoProfile','-STA','-Command',script],{windowsHide:true})
+  return stdout.trim() ? JSON.parse(stdout) : []
 }

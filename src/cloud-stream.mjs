@@ -237,23 +237,32 @@ function gemini({model,effort,prompt,access,cwd,emit,usage,tool}) {
 const readTool = {type:'function',name:'project_read',description:
   'List a workspace directory or read a UTF-8 workspace file. Use a relative path, starting with ".".',
   inputSchema:{type:'object',properties:{path:{type:'string'}},required:['path'],additionalProperties:false}}
-function projectRead(workspace, name) {
-  const inside = target => {
+export function projectRead(workspace, name) {
+  if (typeof name !== 'string' || path.isAbsolute(name) || name.includes(':') || name.includes('\0')) throw Error('Use a relative path.')
+  const resolve = file => {
+    const target = fs.realpathSync.native(file)
     const rel = path.relative(workspace,target)
-    if (path.isAbsolute(rel) || rel === '..' || rel.startsWith('..'+path.sep)) throw Error()
+    if (path.isAbsolute(rel) || rel === '..' || rel.startsWith('..'+path.sep)) throw Error('Outside the workspace.')
     return target
   }
-  const target = inside(fs.realpathSync(path.resolve(workspace,name)))
+  const target = resolve(path.resolve(workspace,name))
+  const initial = fs.statSync(target,{bigint:true})
+  const verify = stat => {
+    if (initial.dev !== stat.dev || initial.ino !== stat.ino || resolve(target) !== target)
+      throw Error('Workspace entry changed.')
+  }
+  if (initial.isDirectory()) {
+    const entries = fs.readdirSync(target).slice(0,1000)
+    verify(fs.statSync(target,{bigint:true}))
+    return JSON.stringify(entries).slice(0,65536)
+  }
+  if (!initial.isFile() || initial.nlink !== 1n || initial.size > 262144n) throw Error('Unsupported file.')
   const fd = fs.openSync(target,fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
   try {
-    const handle = '/proc/self/fd/' + fd
-    inside(fs.realpathSync(handle))
-    const stat = fs.fstatSync(fd)
-    if (stat.isDirectory()) return JSON.stringify(fs.readdirSync(handle).slice(0,1000)).slice(0,65536)
-    if (!stat.isFile() || stat.size > 256 * 1024) throw Error()
-    const buf = Buffer.alloc(stat.size)
+    verify(fs.fstatSync(fd,{bigint:true}))
+    const buf = Buffer.alloc(Number(initial.size))
     const text = buf.toString('utf8',0,fs.readSync(fd,buf))
-    if (text.includes('\0')) throw Error()
+    if (text.includes('\0')) throw Error('Binary file.')
     return text
   } finally { fs.closeSync(fd) }
 }

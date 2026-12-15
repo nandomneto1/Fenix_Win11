@@ -29,6 +29,7 @@ if errorlevel 1 exit /b 1
 type nul >"build\CMakeFiles\fenix-utf8-deps" || exit /b 1
 "%CMAKE%" --build build --parallel 4
 if errorlevel 1 exit /b 1
+copy /y "build\FenixConsole.exe" ".\FenixConsole.exe" >nul || exit /b 1
 copy /y "build\FenixCLI.exe" ".\FenixCLI.exe" >nul || exit /b 1
 echo Built FenixCLI.exe.
 exit /b 0

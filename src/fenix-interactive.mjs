@@ -1,3 +1,4 @@
+import { desktopVault } from './desktop.mjs'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -86,7 +87,8 @@ export async function newSession(ask, runCommand) {
 }
 
 export async function interactiveFenix(runCommand) {
-  const root = vaultRoot()
+  const root = vaultRoot(desktopVault())
+  process.env.FENIX_VAULT ||= root
   const isTTY = Boolean(process.stdin.isTTY && process.stdout.isTTY)
   const terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: isTTY })
   const lines = terminal[Symbol.asyncIterator]()
