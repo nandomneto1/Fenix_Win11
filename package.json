@@ -1,0 +1,26 @@
+{
+  "name": "fenix-win11",
+  "version": "0.10.0",
+  "description": "Review and test local repository changes with a resumable approval workflow.",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "bin": {
+    "issuework": "bin/issuework.mjs",
+    "fenix-win11": "bin/issuework.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "scripts",
+    "vendor",
+    "README.md",
+    "THIRD-PARTY.md"
+  ]
+}
