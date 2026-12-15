@@ -1,2 +1,6 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
+*.exe binary
+*.lib binary
+*.wasm binary
+*.ico binary

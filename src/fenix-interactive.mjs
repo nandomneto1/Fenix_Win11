@@ -7,6 +7,7 @@ import { commandWords, canonical } from './command-words.mjs'
 import { searchVault, vaultRoot } from './fenix.mjs'
 import { present } from './files.mjs'
 import { Store } from './store.mjs'
+import { brainExecutable } from './desktop.mjs'
 
 const shortcuts = '/new  /chats  /resume <id>  /skills  /atlas  /search <term>  /help'
 const help = `${shortcuts}
@@ -16,12 +17,9 @@ const help = `${shortcuts}
 const numberedShortcuts = ['exit','atlas','search','tasks','new-task']
 
 export async function openBrain(root, result) {
-  if (!(process.env.WAYLAND_DISPLAY || process.env.DISPLAY)) {
-    throw Error('Open FenixCLI on the desktop to use AI Brain.')
-  }
   const args = ['--vault', root, '--atlas']
-  if (result) args.push(`--open=${result.path}`, '--line', String(result.line))
-  const child = spawn(process.env.IA_BRAIN_BIN || 'ia-brain', args, { detached: true, stdio: 'ignore' })
+  if (result) args.push(`--open=${result.path}`)
+  const child = spawn(brainExecutable(), args, { detached: true, stdio: 'ignore' })
   await once(child, 'spawn')
   child.unref()
 }
@@ -63,29 +61,15 @@ export async function sessions(ask, runCommand) {
   const session = list[numberedIndex(selection)]
   if (!session) throw Error('Choose a number from the list.')
   await runCommand(['resume', session.id])
-  if ((await ask('Enter 1 to open this session in AI Brain, or press Enter to go back › ')) === '1') {
+  if ((await ask('Enter 1 to open the latest cited note in IA Brain, or press Enter to go back › ')) === '1') {
     await runCommand(['open', session.id])
   }
 }
 
 export async function newSession(ask, runCommand) {
-  const repos = ['sistema', 'issuework', 'ia-brain']
-    .map(name => path.resolve('fontes', name))
-    .filter(repo => existsSync(path.join(repo, '.git')))
-  if (repos.length) {
-    console.log('Choose the Git repository for this task.')
-    for (const [index, repo] of repos.entries()) console.log(` ${index + 1}  ${path.basename(repo)}`)
-  }
-  const choice = await ask(repos.length ? 'Number or Git path (Enter to go back) › ' : 'Git repository path (Enter to go back) › ')
+  const choice = await ask('Git repository path (Enter to go back) › ')
   if (!choice) return
-  const selectedRepo = repos[numberedIndex(choice)]
-  if (repos.length && /^[0-9]+$/.test(choice) && !selectedRepo) {
-    throw Error('Choose a project number or enter the Git root path.')
-  }
-  const repo = selectedRepo || path.resolve(choice)
-  if (repos.length && repo === process.cwd()) {
-    throw Error('The SanDisk folder contains several projects. Use /new-task and select one by number.')
-  }
+  const repo = path.resolve(choice)
   const issue = await ask('Task description (Enter to go back) › ')
   if (!issue) return
   if (existsSync(path.join(repo, 'README.md'))) console.log('List the files this task may use, such as README.md.')

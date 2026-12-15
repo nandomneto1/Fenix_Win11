@@ -1,0 +1,33 @@
+{
+  "nodes": [
+    {
+      "id": "intro",
+      "type": "text",
+      "text": "## Field observations\nConnect a question to the note that records your evidence.",
+      "x": 0,
+      "y": 0,
+      "width": 285,
+      "height": 160,
+      "color": "4"
+    },
+    {
+      "id": "field",
+      "type": "file",
+      "file": "Projects/Field notebook.md",
+      "x": 400,
+      "y": 45,
+      "width": 280,
+      "height": 145
+    }
+  ],
+  "edges": [
+    {
+      "id": "related",
+      "fromNode": "intro",
+      "fromSide": "right",
+      "toNode": "field",
+      "toSide": "left",
+      "label": "documented in"
+    }
+  ]
+}

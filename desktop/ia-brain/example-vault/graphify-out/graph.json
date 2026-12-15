@@ -1,0 +1,72 @@
+{
+  "directed": true,
+  "multigraph": false,
+  "graph": {},
+  "nodes": [
+    {
+      "id": "field",
+      "label": "Field notebook",
+      "source_file": "Projects/Field notebook.md",
+      "community": 1,
+      "file_type": "document"
+    },
+    {
+      "id": "shade",
+      "label": "Shade",
+      "source_file": "Connections.md",
+      "community": 1,
+      "file_type": "document"
+    },
+    {
+      "id": "moisture",
+      "label": "Soil moisture",
+      "source_file": "Connections.md",
+      "community": 1,
+      "file_type": "document"
+    },
+    {
+      "id": "rain",
+      "label": "Rainfall",
+      "source_file": "Projects/Field notebook.md",
+      "community": 1,
+      "file_type": "document"
+    },
+    {
+      "id": "observation",
+      "label": "Observation",
+      "source_file": "Templates/Observation.md",
+      "community": 1,
+      "file_type": "document"
+    }
+  ],
+  "links": [
+    {
+      "source": "field",
+      "target": "shade",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "source_file": "Connections.md"
+    },
+    {
+      "source": "shade",
+      "target": "moisture",
+      "relation": "affects",
+      "confidence": "EXTRACTED",
+      "source_file": "Connections.md"
+    },
+    {
+      "source": "rain",
+      "target": "moisture",
+      "relation": "increases",
+      "confidence": "EXTRACTED",
+      "source_file": "Connections.md"
+    },
+    {
+      "source": "observation",
+      "target": "field",
+      "relation": "records",
+      "confidence": "EXTRACTED",
+      "source_file": "Connections.md"
+    }
+  ]
+}

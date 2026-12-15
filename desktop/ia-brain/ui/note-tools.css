@@ -1,0 +1,89 @@
+/* IA Brain V1 — note tools overlay (properties editor and note composer).
+   Uses the app's shared variables from style.css; fallbacks keep it usable standalone. */
+.bnt {
+  width: min(820px, 94vw);
+  max-height: 88vh;
+  padding: 0;
+  color: var(--ink, #182928);
+  background: var(--paper, #fcfdfb);
+  border: 1px solid var(--line, #dce4df);
+  border-radius: 14px;
+  box-shadow: 0 20px 80px #14282442;
+  font: 14px/1.5 var(--sans, "Segoe UI", system-ui, sans-serif);
+  overflow: hidden;
+}
+.bnt[open] { display: flex; flex-direction: column; }
+.bnt::backdrop { background: #10241f66; }
+.bnt *, .bnt *::before, .bnt *::after { box-sizing: border-box; }
+.bnt-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px 8px; }
+.bnt-titles { flex: 1; min-width: 0; }
+.bnt-head h2 { margin: 0; font: 500 23px/1.25 var(--serif, Georgia, serif); }
+.bnt-path { margin: 2px 0 0; color: var(--muted, #596a66); font: 12px/1.4 var(--mono, Consolas, monospace); overflow-wrap: anywhere; }
+.bnt-tabs { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line, #dce4df); border-radius: 8px; background: var(--panel, #f3f6f1); }
+.bnt-tab { padding: 4px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted, #596a66); cursor: pointer; }
+.bnt-tab[aria-selected="true"] { background: var(--paper, #fcfdfb); color: var(--ink, #182928); box-shadow: 0 1px 2px #0002; }
+.bnt-panel { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 8px; }
+.bnt-section { margin: 0 0 14px; padding: 0; border: 0; }
+.bnt-section legend, .bnt-h3 { margin: 6px 0 6px; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted, #596a66); text-transform: uppercase; letter-spacing: .04em; }
+.bnt-field { display: grid; grid-template-columns: 120px 1fr; align-items: start; gap: 10px; margin: 6px 0; }
+.bnt-label { color: var(--muted, #596a66); font-size: 13px; padding-top: 6px; }
+.bnt-input, .bnt-select {
+  min-width: 0; width: 100%; padding: 5px 9px; border: 1px solid var(--line, #dce4df); border-radius: 6px;
+  color: var(--ink, #182928); background: var(--paper, #fcfdfb); font: inherit;
+}
+.bnt-input[aria-invalid="true"] { border-color: #b4473f; }
+.bnt-input:disabled { opacity: .6; }
+.bnt-chips { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bnt-chip-list { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 26px; }
+.bnt-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 9px; border-radius: 999px; background: var(--panel, #f3f6f1); border: 1px solid var(--line, #dce4df); overflow-wrap: anywhere; }
+.bnt-chip-x { border: 0; background: transparent; color: var(--muted, #596a66); cursor: pointer; padding: 0 5px; border-radius: 999px; font-size: 15px; line-height: 1; }
+.bnt-chip-x:hover { color: var(--ink, #182928); background: var(--line, #dce4df); }
+.bnt-prop { display: grid; grid-template-columns: minmax(110px, 1fr) 120px minmax(160px, 2fr) auto; gap: 8px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line, #dce4df); }
+.bnt-readonly { grid-template-columns: minmax(110px, 1fr) 3fr; }
+.bnt-readonly .bnt-raw { grid-column: 1 / -1; }
+.bnt-key-ro { font-weight: 600; overflow-wrap: anywhere; padding-top: 4px; }
+.bnt-value { min-width: 0; padding-top: 2px; }
+.bnt-value input[type="checkbox"] { width: 18px; height: 18px; margin: 5px 0; accent-color: var(--teal, #086b5b); }
+.bnt-add { display: grid; grid-template-columns: minmax(110px, 1fr) 120px minmax(160px, 2fr) auto; gap: 8px; padding: 8px 0 0; border-top: 1px solid var(--line, #dce4df); }
+.bnt-pre {
+  margin: 4px 0; padding: 8px 10px; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--panel, #f3f6f1); border: 1px solid var(--line, #dce4df); border-radius: 6px;
+  font: 12px/1.5 var(--mono, Consolas, monospace);
+}
+.bnt-merge mark { background: color-mix(in srgb, var(--teal, #086b5b) 22%, transparent); color: inherit; border-radius: 2px; }
+.bnt-diff summary { cursor: pointer; color: var(--teal, #086b5b); }
+.bnt-radio { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
+.bnt-radio input { accent-color: var(--teal, #086b5b); }
+.bnt-radio input:disabled + span { opacity: .5; }
+.bnt-plan p { margin: 4px 0; overflow-wrap: anywhere; }
+.bnt-muted { color: var(--muted, #596a66); font-size: 13px; }
+.bnt-warn { color: #8a5a12; overflow-wrap: anywhere; }
+.bnt-status { margin: 0; padding: 4px 20px; min-height: 26px; color: var(--muted, #596a66); font-size: 12px; overflow-wrap: anywhere; }
+.bnt-status.bnt-error { color: #a33b33; }
+.bnt-status.bnt-warn { color: #8a5a12; }
+.bnt-foot, .bnt-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.bnt-foot { padding: 10px 20px 16px; border-top: 1px solid var(--line, #dce4df); }
+.bnt-quiet, .bnt-primary, .bnt-danger {
+  padding: 6px 12px; border: 1px solid var(--line, #dce4df); border-radius: 6px; cursor: pointer; font: inherit;
+  color: var(--ink, #182928); background: var(--paper, #fcfdfb);
+}
+.bnt-primary { background: var(--teal, #086b5b); border-color: var(--teal, #086b5b); color: var(--on-accent, #fff); }
+.bnt-danger { background: #923c36; border-color: #923c36; color: #fff; }
+.bnt-quiet:hover:not(:disabled) { background: var(--panel, #f3f6f1); }
+.bnt button:disabled { opacity: .45; cursor: default; }
+.bnt button:focus-visible, .bnt input:focus-visible, .bnt select:focus-visible, .bnt pre:focus-visible, .bnt summary:focus-visible {
+  outline: 2px solid var(--teal, #086b5b); outline-offset: 2px;
+}
+.bnt-confirm { margin: 0 20px 8px; padding: 10px 12px; border: 1px solid var(--teal, #086b5b); border-radius: 8px; background: var(--panel, #f3f6f1); }
+.bnt-confirm[hidden] { display: none; }
+.bnt-confirm-text { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+:root.dark .bnt-warn, :root.dark .bnt-status.bnt-warn { color: #e2b765; }
+:root.dark .bnt-status.bnt-error { color: #f08a80; }
+@media (max-width: 620px) {
+  .bnt-field { grid-template-columns: 1fr; gap: 2px; }
+  .bnt-prop, .bnt-add { grid-template-columns: 1fr 1fr; }
+  .bnt-head { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bnt-tab, .bnt-quiet, .bnt-chip-x { transition: background-color .12s ease, color .12s ease; }
+}

@@ -6,10 +6,11 @@ import { parseArgs } from 'node:util'
 import { Fenix, ACTIONS, searchVault, vaultIndexPath, FENIX_SCHEMA } from './fenix.mjs'
 import { gitRoot, present } from './files.mjs'
 import { stateDir } from './store.mjs'
+import { brainExecutable } from './desktop.mjs'
 
 export const FENIX_COMMANDS = ['vault', 'cite', 'citations', 'history', 'permissions', 'open', 'doctor', 'projects']
 
-export const fenixHelp = `FenixCLI (terminal + AI Brain) — shared session, citations and permissions
+export const fenixHelp = `FenixCLI — vault, citations and permissions
 
   issuework vault search <text> [--index auto|vault|local] [--vault <folder>] [--limit <n>] [--json]
   issuework cite <session> --query <text> [--index auto|vault|local] [--pick <n>] [--vault <folder>] [--json]
@@ -23,7 +24,7 @@ export const fenixHelp = `FenixCLI (terminal + AI Brain) — shared session, cit
   issuework doctor [--index auto|vault|local] [--json]
 
 The vault is only read. Citations, history and permissions live in
-ISSUEWORK_HOME/sessions.sqlite (default %LOCALAPPDATA%/Fenix_Win11), shared with AI Brain.
+ISSUEWORK_HOME/sessions.sqlite (default %LOCALAPPDATA%/Fenix_Win11).
 Set FENIX_VAULT to skip --vault. Actions: ${Object.keys(ACTIONS).join(', ')}.`
 
 const opts = {
@@ -93,17 +94,18 @@ export async function fenixCommand(command, args) {
       const s = fx.session(id)
       fx.require(s.repo, 'desktop.open')
       const cit = selectedCitations(fx, id, values.citation).at(-1)
-      const argv = ['--session', id, ...(cit ? ['--citation', cit.id, '--vault', cit.vault_root] : [])]
-      const app = process.env.IA_BRAIN_BIN || 'ia-brain'
+      const argv = cit ? ['--vault', cit.vault_root, '--open=' + cit.rel_path] :
+        (process.env.FENIX_VAULT ? ['--vault', process.env.FENIX_VAULT] : [])
+      const app = values['dry-run'] ? process.env.IA_BRAIN_BIN || '.\\ia-brain.cmd' : brainExecutable()
       const env = { ...process.env, ISSUEWORK_HOME: stateDir() }
-      if (values['dry-run'] || !process.env.IA_BRAIN_BIN) {
-        return out(values, { command: [app, ...argv], ISSUEWORK_HOME: stateDir() }, d => 'Run on the desktop:\n  ISSUEWORK_HOME=' + JSON.stringify(d.ISSUEWORK_HOME) + ' ' + d.command.map(a => JSON.stringify(a)).join(' '))
+      if (values['dry-run']) {
+        return out(values, { command: [app, ...argv], ISSUEWORK_HOME: stateDir() }, d => 'Run in PowerShell:\n  & ' + d.command.map(a => "'" + a.replaceAll("'", "''") + "'").join(' '))
       }
       fx.event(id, 'desktop.launch', { citation: cit?.id ?? null })
       const child = spawn(app, argv, { env, detached: true, stdio: 'ignore' })
       child.on('error', e => { console.error('issuework: cannot start AI Brain (' + e.message + '). Set IA_BRAIN_BIN to the desktop executable.'); process.exitCode = 1 })
       child.unref()
-      return console.log('AI Brain opened for session ' + id + (cit ? ' at ' + cit.rel_path + ':' + cit.line_start : ''))
+      return console.log('AI Brain opened for session ' + id + (cit ? ' with ' + cit.rel_path : ''))
     }
   } finally { fx.db.close() }
 }

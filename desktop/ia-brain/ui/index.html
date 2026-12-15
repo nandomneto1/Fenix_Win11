@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>AI Brain</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="canvas.css" />
+    <link rel="stylesheet" href="collections.css" />
+    <link rel="stylesheet" href="graph-query.css" />
+    <link rel="stylesheet" href="workbench.css" />
+    <link rel="stylesheet" href="retrieval.css" />
+    <link rel="stylesheet" href="sync.css" />
+    <link rel="stylesheet" href="note-tools.css" />
+    <link rel="stylesheet" href="markdown-extras.css" />
+  </head>
+  <body>
+    <div id="workspace">
+      <aside id="sidebar" aria-label="Vault navigation">
+        <div class="brand">
+          <span data-icon="vault" aria-hidden="true"></span><b>AI Brain</b>
+          <button class="icon-button close-files" aria-label="Close files" data-icon="close"></button>
+        </div>
+        <button id="vault-switch" title="Open another vault">
+          <span class="vault-glyph" data-icon="vault"></span
+          ><span id="vault-name">Local vault</span
+          ><span data-icon="chevron"></span>
+        </button>
+        <nav aria-label="Workspace">
+          <button data-action="notes" class="nav-row active">
+            <span data-icon="notes"></span>Notes<span id="note-count"></span>
+          </button>
+          <button data-action="search" class="nav-row">
+            <span data-icon="search"></span>Search<span class="key"
+              >Ctrl K</span
+            >
+          </button>
+          <button data-action="graph" class="nav-row">
+            <span data-icon="graph"></span>Knowledge graph
+          </button>
+          <button data-action="native-atlas" class="nav-row" hidden>
+            <span data-icon="graph"></span>Knowledge Atlas
+          </button>
+          <button data-action="canvas" class="nav-row">
+            <span data-icon="canvas"></span>Canvas
+          </button>
+          <button data-action="collections" class="nav-row">
+            <span data-icon="table"></span>Collections
+          </button>
+          <button data-action="retrieval" class="nav-row"><span data-icon="search"></span>Vault retrieval</button>
+          <button data-action="vault-tools" class="nav-row"><span data-icon="command"></span>Vault tools</button>
+        </nav>
+        <div class="files-heading">
+          <span>Files</span
+          ><button
+            data-action="folder"
+            class="icon-button"
+            title="New folder"
+            aria-label="New folder"
+            data-icon="folder-add"
+          ></button
+          ><button
+            data-action="new"
+            class="icon-button"
+            title="New note (Ctrl N)"
+            aria-label="New note"
+            data-icon="plus"
+          ></button>
+        </div>
+        <div id="files" class="file-tree" role="group" aria-label="Vault files"></div>
+        <div class="sidebar-bottom">
+          <button class="nav-row" data-action="commands">
+            <span data-icon="command"></span>Commands<span class="key"
+              >Ctrl P</span
+            >
+          </button>
+        </div>
+      </aside>
+      <div
+        class="splitter"
+        id="splitter"
+        role="separator"
+        aria-label="Resize file explorer"
+        aria-orientation="vertical"
+        aria-valuemin="168"
+        aria-valuemax="360"
+        aria-valuenow="222"
+        tabindex="0"
+      ></div>
+      <div class="pane-shade" aria-hidden="true"></div>
+      <div class="main-area">
+        <header class="topbar">
+          <button
+            data-action="sidebar" aria-controls="sidebar"
+            class="icon-button"
+            aria-label="Toggle file explorer"
+            title="Toggle file explorer"
+            data-icon="panel"
+          ></button>
+          <button
+            data-action="back"
+            class="icon-button"
+            title="Previous note (Alt Left)"
+            aria-label="Previous note"
+            data-icon="back"
+            disabled
+          ></button>
+          <button
+            data-action="forward"
+            class="icon-button"
+            title="Next note (Alt Right)"
+            aria-label="Next note"
+            data-icon="forward"
+            disabled
+          ></button>
+          <span class="top-divider"></span>
+          <select id="area-picker" aria-label="Workspace"></select>
+          <div class="location" aria-live="polite" aria-atomic="true">
+            <div id="area-name">Notes</div>
+            <div id="breadcrumb" class="breadcrumb"></div>
+          </div>
+          <button data-action="daily" class="button subtle top-daily">
+            <span data-icon="calendar"></span>Daily note
+          </button>
+          <button data-action="new" class="button primary" aria-label="New note" title="New note (Ctrl N)">
+            <span data-icon="plus"></span>New note
+          </button>
+        </header>
+        <div id="work-body">
+          <main id="main">
+            <section id="note-page" class="page" aria-label="Note">
+              <div class="note-toolbar">
+                <div class="note-switch" role="group" aria-label="Note view">
+                  <button data-action="read" class="active">
+                    <span data-icon="read"></span>Read</button
+                  ><button data-action="edit">
+                    <span data-icon="edit"></span>Edit
+                  </button>
+                  <button data-action="split" title="Edit with live preview">
+                    Split
+                  </button>
+                </div>
+                <div class="spacer"></div>
+                <button
+                  data-action="more"
+                  class="icon-button"
+                  title="Note actions"
+                  aria-label="Note actions"
+                  data-icon="more"
+                ></button
+                ><button
+                  data-action="inspector" aria-controls="inspector"
+                  class="icon-button"
+                  title="Toggle note details"
+                  aria-label="Toggle note details"
+                  data-icon="details"
+                ></button>
+              </div>
+              <div class="reading-space" id="reading-space">
+                <article class="markdown" id="preview"></article>
+              </div>
+              <div id="editing-space" hidden>
+                <div class="format-bar" aria-label="Formatting">
+                  <button data-format="bold" title="Bold"><b>B</b></button
+                  ><button data-format="italic" title="Italic"><i>I</i></button
+                  ><button data-format="heading" title="Heading">H₂</button
+                  ><button data-format="link" title="Wikilink">[[ ]]</button
+                  ><button data-format="code" title="Code">&lt;/&gt;</button
+                  ><button data-format="task" title="Task">☑</button>
+                  <div class="spacer"></div>
+                  <button
+                    data-action="attach"
+                    title="Attach a file"
+                    aria-label="Attach a file"
+                    data-icon="attach"
+                  ></button
+                  ><button data-action="save" title="Save note (Ctrl S)">
+                    Save
+                  </button>
+                </div>
+                <textarea
+                  id="editor"
+                  aria-label="Markdown editor"
+                  spellcheck="true"
+                  autocapitalize="off"
+                ></textarea>
+              </div>
+            </section>
+            <section id="empty-page" class="page" hidden>
+              <div class="empty-state">
+                <span class="empty-glyph" data-icon="notes"></span>
+                <h1>No note selected</h1>
+                <p>Open a note from the file list or create one.</p>
+                <div class="button-row">
+                  <button class="button outline" data-action="new">
+                    New note</button
+                  ><button class="button outline" data-action="open">
+                    Open vault
+                  </button>
+                </div>
+              </div>
+            </section>
+            <section
+              id="graph-page"
+              class="page"
+              hidden
+              aria-label="Knowledge graph"
+            >
+              <div class="graph-heading">
+                <div>
+                  <div class="eyebrow">Graph explorer</div>
+                  <h1>Knowledge graph</h1>
+                </div>
+                <div class="graph-actions">
+                  <button data-action="graph-query" class="button outline">
+                    Query graph
+                  </button>
+                  <details id="graph-build-menu" class="graph-build-menu">
+                    <summary class="button outline" aria-label="Build graph">
+                      Build graph <span data-icon="chevron"></span>
+                    </summary>
+                    <div class="graph-build-options">
+                      <button data-action="build-concepts">
+                        Build concept graph<small
+                          >Extract concepts from Markdown notes</small
+                        >
+                      </button>
+                      <button data-action="build-code">
+                        Build code graph<small
+                          >Index source files and dependencies</small
+                        >
+                      </button>
+                    </div>
+                  </details>
+                  <button
+                    data-action="inspector" aria-controls="inspector"
+                    class="icon-button"
+                    aria-label="Toggle graph details"
+                    title="Toggle graph details"
+                    data-icon="details"
+                  ></button
+                  ><button
+                    data-action="export-graph"
+                    class="button outline"
+                    title="Export full graph as JSON"
+                  >
+                    <span data-icon="download"></span>Export
+                  </button>
+                </div>
+              </div>
+              <div class="graph-tools">
+                <label
+                  >Source<select
+                    id="graph-source"
+                    aria-label="Graph source"
+                  ></select></label
+                ><label
+                  >Community<select
+                    id="graph-community"
+                    aria-label="Graph community"
+                  >
+                    <option value="">All communities</option>
+                  </select></label
+                ><label class="graph-filter"
+                  >Filter<input
+                    id="graph-query"
+                    placeholder="Name or path..."
+                    type="search"
+                /></label>
+              </div>
+              <div class="graph-field" id="graph-field">
+                <canvas
+                  id="graph-canvas"
+                  aria-label="Knowledge graph, use node list below for keyboard access"
+                  tabindex="0"
+                ></canvas>
+                <div id="graph-message" class="graph-message" hidden></div>
+                <div class="graph-controls">
+                  <button id="zoom-out" aria-label="Zoom out">−</button
+                  ><button id="fit" title="Fit graph">Fit</button
+                  ><button id="zoom-in" aria-label="Zoom in">+</button>
+                </div>
+                <div id="graph-count"></div>
+              </div>
+              <div class="graph-footer">
+                <label
+                  >Node
+                  <select
+                    id="graph-nodes"
+                    aria-label="Select a graph node"
+                  ></select></label
+                ><button id="graph-clear" class="button outline">
+                  Reset view
+                </button>
+              </div>
+            </section>
+          </main>
+          <aside id="inspector" aria-label="Details">
+            <div class="inspector-head">
+              <span data-icon="details"></span
+              ><b id="detail-title">Note details</b
+              ><button
+                data-action="inspector" aria-controls="inspector"
+                class="icon-button"
+                title="Hide details"
+                aria-label="Hide details"
+                data-icon="close"
+              ></button>
+            </div>
+            <div id="detail-body"></div>
+          </aside>
+        </div>
+        <footer id="statusbar">
+          <span class="status-dot"></span
+          ><span id="status" role="status">Opening workspace…</span>
+          <div class="spacer"></div>
+          <span id="metrics"></span>
+        </footer>
+      </div>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+    <div id="toast" role="status" hidden></div>
+    <script defer src="vendor/katex/katex.min.js"></script>
+    <script defer src="markdown.js"></script>
+    <script defer src="graph.js"></script>
+    <script defer src="demo-files.js"></script>
+    <script defer src="concepts.js"></script>
+    <script defer src="traversal-bytes.js"></script>
+    <script defer src="traversal.js"></script>
+    <script defer src="browser-graph.js"></script>
+    <script defer src="browser-related.js"></script>
+    <script defer src="browser-vault.js"></script>
+    <script defer src="canvas.js"></script>
+    <script defer src="collections.js"></script>
+    <script defer src="graph-query.js"></script>
+    <script defer src="publish.js"></script>
+    <script defer src="source.js"></script>
+    <script defer src="workbench.js"></script>
+    <script defer src="atlas.js"></script>
+    <script defer src="retrieval.js"></script>
+    <script defer src="sync.js"></script>
+    <script defer src="profile.js"></script>
+    <script defer src="note-tools.js"></script>
+    <script defer src="app.js"></script>
+  </body>
+</html>

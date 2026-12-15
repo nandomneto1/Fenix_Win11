@@ -1,0 +1,9 @@
+filters:
+  and:
+    - file.hasTag("garden")
+views:
+  - type: table
+    name: Garden notes
+    order:
+      - file.name
+      - file.folder

@@ -1,0 +1,9 @@
+.note-page-preview{position:fixed;z-index:1100;box-sizing:border-box;max-width:calc(100vw - 16px);width:26rem;max-height:min(26rem,52vh);overflow:auto;overscroll-behavior:contain;padding:1rem 1.25rem;border:1px solid var(--line,#b6bbb8);border-radius:.6rem;color:var(--ink,#26332c);background:var(--paper,#fffcf4);box-shadow:0 5px 24px #0003;line-height:1.5}
+.note-page-preview h1,.note-page-preview h2,.note-page-preview h3{margin:.45em 0;font-size:1.12em}
+.note-page-preview p{margin:.5em 0}.note-page-preview pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.preview-truncated,.note-footnotes{color:var(--muted,#56605b);font-size:.88em}
+.note-inline-math{display:inline-block;vertical-align:baseline;max-width:100%;overflow-x:auto;overflow-y:hidden}
+.note-display-math{text-align:center;overflow:auto;margin:1em 0;padding:.3em}
+.note-footnotes{margin-top:2em}.note-footnotes li>p{display:inline;margin:0 0 .35em}.note-footnotes li>p+p{display:block}
+.note-footnote-ref{font-size:.75em;line-height:0}.note-footnote-backlinks a{margin-left:.3em}
+.note-footnotes li:focus,.note-footnote-ref a:focus-visible,.note-page-preview:focus-visible{outline:2px solid var(--teal,#28776a);outline-offset:2px}

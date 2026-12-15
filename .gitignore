@@ -4,3 +4,6 @@ node_modules/
 .env.*
 *.sqlite*
 *.tgz
+desktop/ia-brain/build/
+desktop/ia-brain/userdata/
+desktop/ia-brain/notebooks/

@@ -1,0 +1,28 @@
+{
+  "root": {
+    "id": "root",
+    "label": "Field studio"
+  },
+  "areas": [
+    {
+      "id": "garden",
+      "label": "Garden",
+      "parent": "root"
+    }
+  ],
+  "groups": [
+    {
+      "id": "fieldwork",
+      "label": "Fieldwork",
+      "area": "garden",
+      "parent": "garden"
+    },
+    {
+      "id": "observations",
+      "label": "Observations",
+      "area": "garden",
+      "parent": "fieldwork"
+    }
+  ],
+  "bridges": []
+}
