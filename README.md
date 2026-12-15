@@ -16,6 +16,21 @@ Fenix_Win11 combines a Git review CLI with IA Brain, a native Windows app for Ma
 
 The walkthrough runs offline in a temporary Git repository. It demonstrates how the CLI shows a proposed patch, records an approval, runs a regression test, and undoes its change. IA Brain opens a synthetic example vault on first launch. Use the app's vault picker to open your own Markdown folder.
 
+## Interface previews
+
+**FenixCLI** showing its offline help output. To try the interactive workspace with the sample vault:
+
+```powershell
+$env:FENIX_VAULT = (Resolve-Path .\desktop\ia-brain\example-vault).Path
+.\fenix-win11.cmd app
+```
+
+![FenixCLI offline help rendered as a terminal preview](docs/images/fenix-cli.png)
+
+**IA Brain** showing the Knowledge Atlas for the synthetic example vault.
+
+![IA Brain Knowledge Atlas with the example garden graph](docs/images/ia-brain-atlas.png)
+
 ## Review a change
 
 Start a session by choosing a local Git repository and explicitly listing the files the CLI may use. A proposed change stays in the session until you approve its receipt. You can close the CLI and resume the session later.
