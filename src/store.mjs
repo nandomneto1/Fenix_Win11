@@ -90,6 +90,18 @@ export class Store {
       .run(s.id, s.repo, JSON.stringify(s))
   }
 
+  // This read-only view lets the editor flag one damaged record while
+  // still listing its neighbours. Ordinary CLI list and search keep their
+  // original validation, filters and full text.
+  pickerRows() {
+    return this.db.prepare(`
+      SELECT id, repo,
+        CASE WHEN json_valid(document) THEN json_extract(document, '$.phase') END AS phase,
+        CASE WHEN json_valid(document) THEN json_extract(document, '$.issue') END AS issue
+      FROM sessions ORDER BY rowid DESC
+    `).iterate()
+  }
+
   list({repo, directoryId, phase, query, limit = -1} = {}) {
     const filters = []
     const parameters = []
@@ -134,4 +146,3 @@ export class Store {
 
   close() { this.db.close() }
 }
-

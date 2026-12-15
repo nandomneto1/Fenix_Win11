@@ -123,7 +123,7 @@ function checkSessionStore(home) {
     // A first run may need to create several missing directories.
     let parent = home
     while (!fs.lstatSync(parent, { throwIfNoEntry: false })) parent = path.dirname(parent)
-    if (!stat.isDirectory()) throw Error('Expected a directory: ' + parent)
+    if (!fs.statSync(parent).isDirectory()) throw Error('Expected a directory: ' + parent)
     fs.accessSync(parent, fs.constants.W_OK | fs.constants.X_OK)
     if (fs.lstatSync(file, { throwIfNoEntry: false })) {
       if (!fs.statSync(file).isFile()) throw Error('Expected a regular database file: ' + file)
@@ -161,7 +161,7 @@ function doctor(values) {
     add('Vault', fs.existsSync(vault), vault)
     try {
       const idx = vaultIndexPath(fs.realpathSync.native(vault), values.index)
-      add('Vault index (BM25)', !!idx, idx ? path.join(vault, idx) : 'absent: notes will be scanned in memory')
+      add('Vault index (BM25)', true, idx ? path.join(vault, idx) : 'absent: notes will be scanned in memory')
     } catch (error) {
       add('Vault index (BM25)', false, error.message)
     }

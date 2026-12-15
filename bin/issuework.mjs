@@ -38,7 +38,8 @@ const help = `Fenix_Win11 — review, apply and test a local repository change
   issuework undo <session> <receipt>
   issuework recover <session>
   issuework fenix                                     (interactive terminal + AI Brain)
-  issuework app                                       (FenixCLI conversation workspace)
+  issuework desktop                                   (FenixCLI for Windows)
+  issuework app                                       (terminal conversation workspace)
   issuework chat --help                               (conversations and history)
   issuework skills --help                             (install, inspect and configure skills)
   issuework plugins --help                            (manage MCP plugins)
@@ -190,6 +191,10 @@ async function main(argv, context = {}) {
     if (args.length) throw Error('Use issuework app to open FenixCLI.')
     const { terminalApp } = await import('../src/terminal-app.mjs')
     return await terminalApp(main)
+  }
+  if (command === 'desktop') {
+    if (args.length) throw Error('Use issuework desktop to open FenixCLI for Windows.')
+    return (await import('../src/desktop-chat.mjs')).desktopChat()
   }
   if (command === 'chat') {
     const { chatCommand } = await import('../src/chat-cli.mjs')

@@ -69,7 +69,16 @@ function safeNote(root, rel) {
   if (real !== root && !real.startsWith(root + path.sep)) throw Error('The note path leaves the vault')
   return full
 }
-function readNote(root, rel) { return fs.readFileSync(safeNote(root, rel), 'utf8').replace(/^\uFEFF/, '') }
+// Use the editor's LF coordinates for CRLF and classic CR notes as well.
+const normalized = text => text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
+const decodeNote = bytes => bytes.toString('utf8').replace(/^\uFEFF/, '')
+function hasLoneCR(bytes) {
+  for (let i = bytes.indexOf(13); i >= 0; i = bytes.indexOf(13, i + 2)) {
+    if (bytes[i + 1] !== 10) return true
+  }
+  return false
+}
+function readNote(root, rel) { return normalized(decodeNote(fs.readFileSync(safeNote(root, rel)))) }
 
 const SKIP_DIRS = new Set(['.git', '.obsidian', '.trash', '.smart-env', '.backups', 'node_modules', 'graphify-out', '.ia-brain'])
 export function listNotes(root) {
@@ -87,7 +96,7 @@ export function listNotes(root) {
 // Same passage rules as graphify-out/english_retrieval.py: skip front matter,
 // split at headings and at about 1,050 characters, keep the 1-based first line.
 export function passages(body, maxChars = 1050, minWords = 8) {
-  const lines = body.split(/\r?\n/)
+  const lines = normalized(body).split('\n')
   let start = 0
   if (lines[0]?.trim() === '---') { const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---'); if (end > 0) start = end + 1 }
   const out = []
@@ -232,10 +241,27 @@ export function atlasNodeFor(root, rel) {
 
 // ---------- citations ----------
 function lineRange(text, from, to) {
-  const lines = text.split(/\r?\n/)
+  const lines = text.split('\n')
   if (!Number.isSafeInteger(from) || from < 1 || from > lines.length) throw Error('Line ' + from + ' is outside the note (1-' + lines.length + ')')
   to = Math.min(Math.max(to ?? from, from), lines.length)
   return { lines, from, to, excerpt: lines.slice(from - 1, to).join('\n') }
+}
+// A read-only index created before r32 can count lone CR as text. Remap
+// its saved line only when the stored snippet identifies the old position.
+function indexedLine(raw, text, hit) {
+  if (!/\r(?!\n)/.test(raw) || !hit.snippet.trim()) return hit.line
+  const prefix = raw.split(/\r?\n/, hit.line - 1).join('\n')
+  const mapped = hit.line + (prefix.match(/\r/g)?.length ?? 0)
+  if (mapped === hit.line) return hit.line
+  const lines = text.split('\n')
+  const snippet = normalized(hit.snippet).trim()
+  function agrees(n) {
+    const row = lines[n - 1]?.trim()
+    return row && (snippet.startsWith(row) || row.startsWith(snippet) || row.includes(snippet))
+  }
+  if (agrees(hit.line)) return hit.line
+  if (agrees(mapped)) return mapped
+  throw Error('Cannot confirm this indexed line. Refresh the index or select the passage in the editor.')
 }
 function trimExcerpt(lines, from, to, maxChars = 700) {
   // Keep whole lines; stop at maxChars so the citation stays readable.
@@ -315,19 +341,24 @@ export class Fenix {
       if (!hit) throw Error('No vault passage matched ' + JSON.stringify(query))
       rel = hit.path; line = hit.line; source = found.source
     }
-    const text = readNote(root, rel)
+    // Hash and select from one snapshot even if a save replaces the file.
+    const bytes = fs.readFileSync(safeNote(root, rel))
+    const raw = decodeNote(bytes), text = normalized(raw)
+    if (hit && Object.values(indexPaths).some(name => source.startsWith(name))) line = indexedLine(raw, text, hit)
     let range
     if (hit && !lineEnd) {
-      const p = passages(text).find(x => x.line === line) || passages(text).find(x => x.line <= line && x.lineEnd >= line)
+      const entries = passages(text)
+      const p = entries.find(x => x.line === line) || entries.find(x => x.line <= line && x.lineEnd >= line)
       range = lineRange(text, line, p ? p.lineEnd : line)
     } else range = lineRange(text, Number(line), lineEnd === undefined ? undefined : Number(lineEnd))
     const t = trimExcerpt(range.lines, range.from, range.to)
     const excerpt = t.excerpt
+    if (!excerpt.trim()) throw Error('Cannot cite a blank passage. Select lines containing text.')
     const atlas = atlasNodeFor(root, rel)
     const key = idemKey ?? sha256([sessionId, rel, range.from, t.to, sha256(excerpt)].join('\n'))
     const c = { id: 'cit-' + randomUUID(), session_id: sessionId, created_at: now(), client: this.client, vault_root: root,
       vault_name: path.basename(root), rel_path: rel, line_start: range.from, line_end: t.to, excerpt, excerpt_sha256: sha256(excerpt),
-      file_sha256: sha256(fs.readFileSync(safeNote(root, rel))), atlas_node_id: atlas?.id ?? null, atlas_label: atlas?.label ?? null,
+      file_sha256: sha256(bytes), atlas_node_id: atlas?.id ?? null, atlas_label: atlas?.label ?? null,
       atlas_community: atlas?.community ?? null, query: query ?? null, source, status: 'ok', current: null, idem_key: key }
     return this.tx(() => {
       const existing = this.db.prepare('SELECT * FROM fenix_citations WHERE idem_key=?').get(key)
@@ -337,7 +368,16 @@ export class Fenix {
       return { ...c, repeated: false }
     })
   }
-  citations(sessionId) { this.session(sessionId); return this.db.prepare('SELECT * FROM fenix_citations WHERE session_id=? ORDER BY created_at, id').all(sessionId) }
+  citations(sessionId) {
+    this.session(sessionId)
+    // The append-only citation table records insertion order in rowid.
+    // Timestamps can tie or move backwards. IDs are random UUIDs.
+    return this.db.prepare('SELECT * FROM fenix_citations WHERE session_id=? ORDER BY rowid').all(sessionId)
+  }
+  latestCitationTarget(sessionId) {
+    this.session(sessionId)
+    return this.db.prepare('SELECT id,vault_root,rel_path,line_start FROM fenix_citations WHERE session_id=? ORDER BY rowid DESC LIMIT 1').get(sessionId)
+  }
   citation(id) { const c = this.db.prepare('SELECT * FROM fenix_citations WHERE id=?').get(id); if (!c) throw Error('Unknown citation ' + id); return c }
 
   // Re-locate a citation after the vault changed. The original record never
@@ -354,32 +394,235 @@ export class Fenix {
   }
 }
 
-function lineOf(text, index) { return text.slice(0, index).split(/\r?\n/).length }
 function words(s) { return new Set((s.toLowerCase().normalize('NFC').match(/[\p{L}\p{N}]+/gu) || [])) }
-function similarity(a, b) { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / (A.size + B.size - n) }
-function occurrences(text, needle) { const out = []; let at = text.indexOf(needle); while (at >= 0) { out.push(at); at = text.indexOf(needle, at + 1) } return out }
+
+function closestPassage(lines, span, excerpt) {
+  const best = { score: 0 }
+  if (!Number.isSafeInteger(span) || span < 1 || span > lines.length) return best
+  const wanted = words(excerpt)
+  if (!wanted.size) return best
+
+  // Keep the first maximum. Compare Jaccard scores before rounding for display.
+  function consider(line, size, common) {
+    const score = common / (size + wanted.size - common)
+    if (score > best.score) { best.score = score; best.line = line }
+  }
+  // There are no overlapping windows for single lines or a whole note.
+  if (span === 1 || span === lines.length) {
+    const passages = span === 1 ? lines : [lines.join('\n')]
+    for (let i = 0; i < passages.length && best.score < 1; i++) {
+      const terms = words(passages[i])
+      let common = 0
+      for (const term of terms) if (wanted.has(term)) common++
+      consider(i + 1, terms.size, common)
+    }
+    return best
+  }
+
+  // LF separates tokens. Count each term once per line, then update the
+  // window's union and intersection only as terms enter or leave it.
+  const counts = new Map(), ring = []
+  let common = 0
+  for (let i = 0; i < lines.length && best.score < 1; i++) {
+    const slot = i % span
+    if (i >= span) {
+      for (const term of ring[slot]) {
+        const n = counts.get(term) - 1
+        if (n) counts.set(term, n)
+        else {
+          counts.delete(term)
+          if (wanted.has(term)) common--
+        }
+      }
+    }
+    const terms = words(lines[i])
+    // Only keep sets that will leave the window before the end of the note.
+    ring[slot] = i + span < lines.length ? terms : undefined
+    for (const term of terms) {
+      const n = counts.get(term) ?? 0
+      if (!n && wanted.has(term)) common++
+      counts.set(term, n + 1)
+    }
+    if (i + 1 >= span) consider(i + 2 - span, counts.size, common)
+  }
+  return best
+}
+
+function appendOccurrences(found, text, needle, rel, span) {
+  if (!needle) return
+  let at = text.indexOf(needle)
+  if (at < 0) return
+  // Both offsets advance through the normalized string. Count only line
+  // breaks strictly before a match, even if it starts with a newline.
+  let line = 1, nextBreak
+  while (at >= 0) {
+    if (at > 0) {
+      nextBreak ??= text.indexOf('\n')
+      while (nextBreak >= 0 && nextBreak < at) {
+        line++
+        nextBreak = text.indexOf('\n', nextBreak + 1)
+      }
+    }
+    found.push({ path: rel, lines: [line, line + span - 1] })
+    at = text.indexOf(needle, at + 1) // Include overlapping matches.
+  }
+}
+
+const scanSize = 128 * 1024
+
+function prepareScan(needle) {
+  // Decoding invalid UTF-8 can synthesize U+FFFD. Stripping the first BOM
+  // matters for a needle starting with BOM. Preserve decoder semantics for
+  // those cases, lone UTF-16 surrogates and unusually long legacy excerpts.
+  if (needle.length > 4096 || !needle.isWellFormed() || needle.includes('\uFFFD') || needle.startsWith('\uFEFF')) return null
+  const key = Buffer.from(needle)
+  const pieces = [...new Set(needle.split('\n').filter(Boolean))]
+  const required = pieces.sort((a, b) => b.length - a.length).slice(0, 2).map(s => Buffer.from(s))
+  return { needle, key, required, scratch: Buffer.allocUnsafe(scanSize + key.length - 1) }
+}
+
+// A CR at the end of a read has already contributed its LF. Drop only
+// the optional paired LF in the next read. The suffix is already folded.
+function foldBlock(bytes, keep, skipLF) {
+  let src = keep, dest = keep
+  if (skipLF && bytes[src] === 10) src++
+  else {
+    src = bytes.indexOf(13, src)
+    if (src < 0) return bytes
+    dest = src
+  }
+  while (src < bytes.length) {
+    const value = bytes[src++]
+    if (value === 13) {
+      bytes[dest++] = 10
+      if (bytes[src] === 10) src++
+    } else bytes[dest++] = value
+  }
+  return bytes.subarray(0, dest)
+}
+
+// A new block starts at the first position for which the previous block
+// lacked enough bytes. Its starting line excludes any LF in that suffix.
+function scanBlock(found, bytes, key, rel, span, line, through) {
+  let at = bytes.indexOf(key)
+  if (at < 0 && !through) return line
+  let lf = bytes.indexOf(10)
+  for (;;) {
+    const end = at < 0 ? through : at
+    while (lf >= 0 && lf < end) {
+      line++
+      const prev = lf
+      lf = bytes.indexOf(10, lf + 1)
+      if (lf >= 0 && lf < end && lf - prev <= 32) {
+        // Count dense breaks in a single pass.
+        for (let i = lf; i < end; i++) line += Number(bytes[i] === 10)
+        lf = bytes.indexOf(10, end)
+      }
+    }
+    if (at < 0) return line
+    found.push({ path: rel, lines: [line, line + span - 1] })
+    at = bytes.indexOf(key, at + 1)
+  }
+}
+
+function scanNote(found, file, rel, span, scan) {
+  const { needle, key, required, scratch } = scan
+  const fd = fs.openSync(file, 'r')
+  let keep = 0, skipLF = false, line = 1, remaining = Infinity
+  try {
+    for (;;) {
+      const first = remaining === Infinity
+      const limit = Math.min(scanSize, remaining)
+      let n = 0
+      while (n < limit) {
+        const got = fs.readSync(fd, scratch, keep + n, limit - n)
+        if (!got) break
+        n += got
+      }
+      if (!n) break
+      const block = scratch.subarray(0, keep + n)
+      if (first) {
+        // Bound the walk if another writer keeps appending after this read.
+        // Small notes reach EOF without a separate stat call.
+        remaining = n < limit ? n : fs.fstatSync(fd).size
+        if (n >= remaining) {
+          if (required.some(part => !block.includes(part))) return
+          const bytes = foldBlock(block, 0, false)
+          if (bytes.includes(key)) appendOccurrences(found, decodeNote(bytes), needle, rel, span)
+          return
+        }
+      }
+      remaining -= n
+      const last = n < limit || remaining <= 0
+      const endsCR = block[block.length - 1] === 13
+      const bytes = foldBlock(block, keep, skipLF)
+      skipLF = endsCR
+      const through = last ? 0 : Math.max(0, bytes.length - key.length + 1)
+      line = scanBlock(found, bytes, key, rel, span, line, through)
+      if (last) break
+      keep = bytes.length - through
+      bytes.copyWithin(0, through)
+    }
+  } finally { fs.closeSync(fd) }
+}
 
 export function relocate(root, c) {
-  const span = c.line_end - c.line_start + 1
+  const span = c.line_end - c.line_start + 1 + (c.excerpt.match(/\r(?!\n)/g)?.length ?? 0)
   const full = path.join(root, c.rel_path)
-  const normalized = s => s.replace(/\r\n/g, '\n')
+  // Old desktop versions could record a blank selection. An empty string
+  // matches every offset, including repeated searches past the end of text.
+  if (!c.excerpt.trim()) {
+    const present = fs.existsSync(full)
+    return { status: present ? 'changed' : 'missing', path: present ? c.rel_path : null, lines: null,
+      note: 'The saved citation is blank. Select a passage containing text.' }
+  }
   if (fs.existsSync(full)) {
-    const bytes = fs.readFileSync(full), text = normalized(bytes.toString('utf8').replace(/^\uFEFF/, ''))
-    if (sha256(bytes) === c.file_sha256) return { status: 'ok', path: c.rel_path, lines: [c.line_start, c.line_end], note: 'unchanged file' }
-    const hits = occurrences(text, normalized(c.excerpt))
-    if (hits.length === 1) { const l = lineOf(text, hits[0]); return { status: l === c.line_start ? 'ok' : 'shifted', path: c.rel_path, lines: [l, l + span - 1], note: 'excerpt found unchanged in the edited note' } }
-    if (hits.length > 1) return { status: 'ambiguous', path: c.rel_path, candidates: hits.map(h => { const l = lineOf(text, h); return { path: c.rel_path, lines: [l, l + span - 1] } }), note: 'excerpt occurs ' + hits.length + ' times' }
-    const lines = text.split('\n'); let best = { score: 0 }
-    for (let i = 0; i + span <= lines.length; i++) { const score = similarity(lines.slice(i, i + span).join('\n'), c.excerpt); if (score > best.score) best = { score, line: i + 1 } }
-    if (best.score >= 0.5) return { status: 'changed', path: c.rel_path, lines: [best.line, best.line + span - 1], similarity: Math.round(best.score * 100) / 100,
-      excerptNow: lines.slice(best.line - 1, best.line - 1 + span).join('\n'), note: 'passage edited; closest match shown, original kept in the citation' }
+    const bytes = fs.readFileSync(full)
+    const unchanged = sha256(bytes) === c.file_sha256
+    // Older clients counted only LF. A matching byte hash can still refer
+    // to the wrong visual line in a note with standalone CR separators.
+    if (unchanged && !hasLoneCR(bytes)) return { status: 'ok', path: c.rel_path, lines: [c.line_start, c.line_end], note: 'unchanged file' }
+    // The digest above refers to the original bytes. Only the legacy
+    // unchanged-file check needs the original line separators afterward.
+    const raw = unchanged ? decodeNote(bytes) : null
+    const text = unchanged ? normalized(raw) : decodeNote(foldBlock(bytes, 0, false))
+    if (unchanged) {
+      const saved = normalized(c.excerpt)
+      if (text.split('\n').slice(c.line_start - 1, c.line_end).join('\n') === saved) {
+        return { status: 'ok', path: c.rel_path, lines: [c.line_start, c.line_end], note: 'unchanged file' }
+      }
+      const old = raw.split(/\r?\n/)
+      if (normalized(old.slice(c.line_start - 1, c.line_end).join('\n')) === saved) {
+        const start = c.line_start + (old.slice(0, c.line_start - 1).join('\n').match(/\r/g)?.length ?? 0)
+        return { status: 'shifted', path: c.rel_path, lines: [start, start + span - 1], note: 'original excerpt located using editor line endings' }
+      }
+    }
+    const hits = []
+    appendOccurrences(hits, text, normalized(c.excerpt), c.rel_path, span)
+    if (hits.length === 1) {
+      const hit = hits[0]
+      return { status: hit.lines[0] === c.line_start ? 'ok' : 'shifted', ...hit, note: 'excerpt found unchanged in the edited note' }
+    }
+    if (hits.length > 1) return { status: 'ambiguous', path: c.rel_path, candidates: hits, note: 'excerpt occurs ' + hits.length + ' times' }
+    const lines = text.split('\n')
+    const best = closestPassage(lines, span, c.excerpt)
+    if (best.score >= 0.5) {
+      // Similarity ignores whitespace. Open the first meaningful line so
+      // a citation sent back from the desktop contains part of the match.
+      let first = best.line
+      const last = first + span - 1
+      while (first < last && !lines[first - 1].trim()) first++
+      return { status: 'changed', path: c.rel_path, lines: [first, last], similarity: Math.round(best.score * 100) / 100,
+        excerptNow: lines.slice(first - 1, last).join('\n'), note: 'passage edited; closest match shown, original kept in the citation' }
+    }
     return { status: 'changed', path: c.rel_path, lines: null, similarity: Math.round(best.score * 100) / 100, note: 'passage no longer found in the note' }
   }
   // Missing at the recorded path: look for the exact excerpt elsewhere.
-  const found = []
+  const found = [], needle = normalized(c.excerpt)
+  const scan = prepareScan(needle)
   for (const rel of listNotes(root)) {
-    const text = normalized(fs.readFileSync(path.join(root, rel), 'utf8').replace(/^\uFEFF/, ''))
-    for (const h of occurrences(text, normalized(c.excerpt))) { const l = lineOf(text, h); found.push({ path: rel, lines: [l, l + span - 1] }) }
+    if (scan) scanNote(found, path.join(root, rel), rel, span, scan)
+    else appendOccurrences(found, normalized(decodeNote(fs.readFileSync(path.join(root, rel)))), needle, rel, span)
     if (found.length > 5) break
   }
   if (found.length === 1) return { status: 'moved', ...found[0], note: 'note moved or renamed; excerpt found unchanged' }
