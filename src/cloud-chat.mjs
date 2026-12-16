@@ -12,6 +12,13 @@ export { supportsCloudAttachment, validateAccess } from './cloud-stream.mjs'
 const standard = ['default', 'low', 'medium', 'high', 'xhigh']
 const extended = [...standard, 'max']
 const ultra = [...extended, 'ultra']
+const persistent = [...ultra, 'persistent']
+
+// Give Codex time to deliver the final message after its 24-hour work window.
+export function responseTimeout(provider, effort, streaming) {
+  if (provider === 'codex' && effort === 'persistent') return (24 * 60 + 5) * 60_000
+  return streaming ? 900_000 : 240_000
+}
 const models = (ids, levels) => ids.map(id => ({ id, levels }))
 const claude = models(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5',
   'claude-opus-5', 'claude-sonnet-5', 'opus', 'sonnet'], extended)
@@ -20,8 +27,9 @@ const services = [
     { id: 'grok-default', label: 'Grok · Account default', levels: ['default'] }
   ] },
   { id: 'codex', label: 'OpenAI · ChatGPT', bin: 'codex', models: [
+    ...models(['gpt-6.3-astra'], persistent),
     ...models(['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol'], ultra),
-    ...models(['gpt-6-luna'], extended), ...models(['gpt-5.5'], standard)
+    ...models(['gpt-6-luna', 'gpt-5.6-luna'], extended), ...models(['gpt-5.5'], standard)
   ] },
   { id: 'claude', label: 'Claude · Account 1', bin: 'claude', models: claude },
   { id: 'claude2', label: 'Claude · Account 2', bin: 'claude', models: claude },
@@ -243,7 +251,8 @@ export async function converseCloud(chat, messages, options) {
     } else if (options) {
       const launch = {...opts,access}
       const protocol = streamRequest({ ...options, provider, model, effort, prompt, access, cwd: opts.cwd })
-      answer = await run(bin, protocol.args, { ...launch, cwd: protocol.cwd }, '', 900000, protocol)
+      answer = await run(bin, protocol.args, { ...launch, cwd: protocol.cwd }, '',
+        responseTimeout(provider, effort, true), protocol)
     } else if (provider === 'codex') {
       const output = path.join(opts.cwd, 'reply.txt')
       const args = ['exec', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config',
@@ -252,7 +261,7 @@ export async function converseCloud(chat, messages, options) {
         '-c', 'web_search="disabled"', '-c', 'forced_login_method="chatgpt"', '--model', model,
         '--output-last-message', output]
       if (effort !== 'default') args.push('-c', 'model_reasoning_effort="' + effort + '"')
-      await run(bin, [...args, '-'], opts, prompt)
+      await run(bin, [...args, '-'], opts, prompt, responseTimeout(provider, effort, false))
       if (fs.existsSync(output)) answer = fs.readFileSync(output, 'utf8')
     } else if (provider === 'gemini') {
       const settings = { toolPermission: 'strict', permissions: { deny: [

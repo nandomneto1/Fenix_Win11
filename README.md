@@ -81,6 +81,22 @@ Click the model name in the composer. For Ollama or llama.cpp, start the server 
 
 The provider catalog lists choices supported by the adapter. Account access, quotas and model availability depend on the installed client and provider. Never paste passwords or access tokens into a chat.
 
+### GPT-6.3 Astra and persistent mode
+
+Select **OpenAI · ChatGPT** in the model picker, choose **gpt-6.3-astra**, set **Reasoning effort** to **Persistent (up to 24 hours)** and click **Use provider**. Review the request before sending. The composer shows **Persistent** while selected. To switch it off, select **default** or a shorter reasoning level.
+
+In the interactive terminal, use one of these commands:
+
+```text
+/model codex gpt-6.3-astra persistent
+/model codex gpt-6.3-astra default
+/model codex gpt-5.6-luna medium
+```
+
+Persistent is opt-in for Astra 6.3 only. The chat remembers this choice for future messages. Each task can finish early and may use more of your account quota. Keep FenixCLI running and the computer awake. Closing the app interrupts work. Reopening the chat restores the conversation, not an active Codex job. Workspace permissions and approval prompts still apply.
+
+Use an up-to-date Codex CLI with a ChatGPT account that supports the selected mode. Fenix passes the level to Codex and gives it five minutes to deliver the final reply after the 24-hour window. Regular requests retain the existing four-minute CLI and fifteen-minute streaming limits. See [OpenAI's persistent reasoning guide](https://developers.openai.com/api/docs/guides/persistent-reasoning) for how the mode works.
+
 ### Files, context and permissions
 
 Choose **Chat only** beneath the composer to configure the next request.

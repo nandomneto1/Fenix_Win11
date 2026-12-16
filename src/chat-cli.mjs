@@ -252,6 +252,7 @@ export function modelGuide() {
       lines.push('  /model ' + service.id + ' ' + model.id + ' · ' + model.levels.join(', '))
   }
   lines.push('Without a level, Gemini uses medium. Other providers use the service default.')
+  lines.push('Persistent: /model codex gpt-6.3-astra persistent (up to 24 hours per task). Keep FenixCLI open. Account limits apply.')
   lines.push('These are configured choices. Model and reasoning access depends on your account.')
   return lines.join('\n')
 }

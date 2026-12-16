@@ -231,7 +231,8 @@ function render() {
   $('caption').textContent = active?.title || 'New chat'
   $('welcome-project').textContent = project
   $('context-project').textContent = '▱   ' + project + '   ···'
-  $('model').textContent = (selection.model || titleOf(selection.provider)) + ' ⌄'
+  $('model').textContent = (selection.model || titleOf(selection.provider)) +
+    (selection.effort === 'persistent' ? ' · Persistent' : '') + ' ⌄'
   renderLibrary()
 }
 
@@ -357,11 +358,18 @@ function chooseModel() {
     $('modal').close()
     openTerminal('account',undefined,true,provider.value).catch(report)
   },'new'),info)
+  const duration = item('small', 'Persistent can run for up to 24 hours and use more of your quota. Keep FenixCLI open. Your tool permissions stay the same.')
+  levelLabel.append(duration)
+  const showDuration = () => { duration.hidden = effort.value !== 'persistent' }
+  effort.onchange = showDuration
   const levels = () => {
     const service = catalog.find(entry => entry.id === provider.value)
     const choice = service?.models.find(entry => entry.id === remoteModel.value)
-    effort.replaceChildren(...(choice?.levels || []).map(value => new Option(value, value)))
-    if (choice?.levels.includes(selection.effort)) effort.value = selection.effort
+    effort.replaceChildren(...(choice?.levels || []).map(value =>
+      new Option(value === 'persistent' ? 'Persistent (up to 24 hours)' : value, value)))
+    if (choice?.levels.includes(selection.effort) && (selection.effort !== 'persistent' ||
+        (selection.provider === provider.value && selection.model === choice.id))) effort.value = selection.effort
+    showDuration()
   }
   remoteModel.onchange = levels
   const update = () => {
