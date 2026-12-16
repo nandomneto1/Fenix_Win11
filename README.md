@@ -67,7 +67,7 @@ Open **Apps** above the chat list. Select the same entry again to return to a wo
 
 ### Choose a model
 
-Click the model name in the composer. For Ollama or llama.cpp, start the server separately and enter the model identifier it serves. For an account, choose the provider, check its status, select **Connect** and finish the official client's sign-in flow in the integrated terminal. Return to the model picker to choose a model and reasoning level. Use **Use provider** to apply the choice.
+Click **Model** next to Send and click a ChatGPT model to select it. This keeps your draft in place and does not send anything. For other providers or custom reasoning levels, click **All providers, sign-in and reasoning levels**. For Ollama or llama.cpp, start the server separately and enter its model identifier. For an account, choose the provider, check its status, select **Connect** and finish the official client's sign-in flow. Return to the provider settings and click **Use provider** to apply the choice.
 
 | Provider | Required setup |
 | --- | --- |
@@ -83,9 +83,9 @@ The provider catalog lists choices supported by the adapter. Account access, quo
 
 ### GPT-6.3 Astra and persistent mode
 
-Select **OpenAI · ChatGPT** in the model picker, choose **gpt-6.3-astra**, set **Reasoning effort** to **Persistent (up to 24 hours)** and click **Use provider**. Review the request before sending. The composer shows **Persistent** while selected. To switch it off, select **default** or a shorter reasoning level.
+Click **Model** next to Send, then **GPT-6.3 Astra · Persistent**. The button shows the active choice. To switch back, click **Model** and choose **GPT-6.3 Astra**. Review the request before sending.
 
-In the interactive terminal, use one of these commands:
+Optional shortcuts for terminal users:
 
 ```text
 /model codex gpt-6.3-astra persistent

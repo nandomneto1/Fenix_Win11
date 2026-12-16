@@ -86,7 +86,16 @@ h1 { margin: 0; font-size: clamp(20px, 3vw, 29px); font-weight: 400; line-height
 .composer textarea { display: block; width: 100%; min-height: 35px; max-height: 180px; resize: vertical; outline: 0; background: transparent; border: 0; padding: 2px 0; }
 .composer-actions { display: flex; align-items: center; gap: 9px; }
 .chat-only { white-space: nowrap; font-size: 13px; }
-.model { margin-left: auto; font-weight: 600; border-radius: 6px; padding: 5px; }
+.model { margin-left: auto; min-width: 0; font-size: 13px; font-weight: 600; border-radius: 10px; padding: 6px 10px; border: 1px solid var(--accent); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.model-group { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+.model-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.model-choice { padding: 10px; text-align: left; border: 1px solid var(--line); border-radius: 8px; font-weight: 600; }
+.model-choice:nth-child(-n+2) { grid-column: 1 / -1; }
+.model-choice small { display: block; margin-top: 4px; color: var(--muted); font-weight: 400; }
+.model-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); color: var(--accent); }
+.model-choice[aria-pressed="true"]::before { content: '✓ '; }
+.model-settings { width: 100%; margin-top: 12px; padding: 10px 0; color: var(--accent); text-align: left; }
+@media (max-width: 420px) { .model-list { grid-template-columns: 1fr; } }
 .send { background: var(--send); color: white; border-radius: 50%; min-width: 31px; min-height: 31px; font-size: 18px; }
 .send:hover:enabled { background: #455e94; }
 dialog { width: min(440px, calc(100vw - 35px)); max-height: 80vh; color: var(--ink); background: var(--context); border: 1px solid var(--line); border-radius: 12px; padding: 21px; }

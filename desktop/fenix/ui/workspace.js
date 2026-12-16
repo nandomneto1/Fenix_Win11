@@ -29,7 +29,6 @@ let chats = []
 let busy = false
 let catalog = []
 let delivery = {}
-call('providers').then(result => { catalog = result }).catch(error => status(error.message))
 
 document.documentElement.dataset.theme = storage.read('theme', 'dark')
 chrome.webview.addEventListener('message', ({ data }) => {
@@ -231,8 +230,7 @@ function render() {
   $('caption').textContent = active?.title || 'New chat'
   $('welcome-project').textContent = project
   $('context-project').textContent = '▱   ' + project + '   ···'
-  $('model').textContent = (selection.model || titleOf(selection.provider)) +
-    (selection.effort === 'persistent' ? ' · Persistent' : '') + ' ⌄'
+  renderModel()
   renderLibrary()
 }
 
@@ -326,7 +324,49 @@ function newChat() {
   $('message').focus()
 }
 
+function modelName(id) {
+  return id.replace(/^gpt-([\d.]+)(?:-(\w+))?$/, (_, version, family) =>
+    'GPT-' + version + (family ? ' ' + family[0].toUpperCase() + family.slice(1) : ''))
+}
+
+function renderModel() {
+  const name = selection.provider === 'codex' ? modelName(selection.model) :
+    selection.model || titleOf(selection.provider)
+  const mode = selection.effort === 'persistent' ? ' · Persistent' :
+    selection.effort && selection.effort !== 'default' ? ' · ' + selection.effort : ''
+  $('model').textContent = 'Model · ' + name + mode + ' ⌄'
+  $('model').title = 'Choose a model · ' + name + mode
+}
+
 function chooseModel() {
+  if (busy) return
+  const service = catalog.find(entry => entry.id === 'codex')
+  if (!service?.models.length) return chooseProvider()
+  const list = item('div', '', 'model-list')
+  const addChoice = (model, effort) => {
+    const persistent = effort === 'persistent'
+    const name = modelName(model.id) + (persistent ? ' · Persistent' : '')
+    const option = button(name, () => {
+      selection = { provider: service.id, model: model.id, effort }
+      $('modal').close()
+      renderModel()
+      $('message').focus()
+    }, 'model-choice')
+    const selected = selection.provider === service.id && selection.model === model.id &&
+      (selection.effort || 'default') === effort
+    option.setAttribute('aria-pressed', String(selected))
+    if (persistent) option.append(item('small', 'Up to 24 hours · May use more quota. Keep FenixCLI open.'))
+    list.append(option)
+  }
+  for (const model of service.models) {
+    addChoice(model, 'default')
+    if (model.levels.includes('persistent')) addChoice(model, 'persistent')
+  }
+  const settings = button('All providers, sign-in and reasoning levels →', chooseProvider, 'model-settings')
+  dialog('Choose a model', item('p', service.label, 'model-group'), list, settings)
+}
+
+function chooseProvider() {
   if (busy) return
   const selectionLabel = item('label', 'Provider')
   const provider = document.createElement('select')
@@ -503,4 +543,8 @@ document.addEventListener('keydown', event => {
 
 $('message').value = drafts.get(draftKey()) || ''
 render()
+call('providers').then(result => { catalog = result }).catch(report).finally(() => {
+  $('model').disabled = false
+  renderModel()
+})
 call('list').then(result => { chats = result; renderLibrary() }).catch(report)
